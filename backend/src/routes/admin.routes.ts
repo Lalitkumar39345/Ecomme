@@ -60,6 +60,7 @@ interface StoreSettingsRow extends RowDataPacket {
   free_shipping_above: number;
   allow_registration: number;
   maintenance_mode: number;
+  promo_banners: string | null;
   updated_at: string;
 }
 
@@ -266,6 +267,7 @@ router.put(
       free_shipping_above,
       allow_registration,
       maintenance_mode,
+      promo_banners,
     } = req.body as {
       store_name?: string;
       hero_title?: string;
@@ -274,6 +276,7 @@ router.put(
       free_shipping_above?: number;
       allow_registration?: boolean;
       maintenance_mode?: boolean;
+      promo_banners?: string | null;
     };
 
     const name = store_name?.trim() ?? "";
@@ -281,6 +284,8 @@ router.put(
     const subtitle = hero_subtitle?.trim() ?? "";
     const fee = Number(shipping_fee ?? 0);
     const freeAbove = Number(free_shipping_above ?? 0);
+    const promosJson =
+      typeof promo_banners === "string" ? promo_banners : null;
 
     if (
       !name ||
@@ -298,7 +303,8 @@ router.put(
       `UPDATE store_settings
        SET store_name = ?, hero_title = ?, hero_subtitle = ?,
            shipping_fee = ?, free_shipping_above = ?,
-           allow_registration = ?, maintenance_mode = ?
+           allow_registration = ?, maintenance_mode = ?,
+           promo_banners = COALESCE(?, promo_banners)
        WHERE id = 1`,
       [
         name,
@@ -308,6 +314,7 @@ router.put(
         freeAbove,
         allow_registration ? 1 : 0,
         maintenance_mode ? 1 : 0,
+        promosJson,
       ]
     );
 

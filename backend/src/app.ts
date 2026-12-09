@@ -36,7 +36,7 @@ export function createApp() {
       const [rows] = await pool.query<RowDataPacket[]>(
         `SELECT store_name, hero_title, hero_subtitle,
                 shipping_fee, free_shipping_above,
-                allow_registration, maintenance_mode
+                allow_registration, maintenance_mode, promo_banners
          FROM store_settings WHERE id = 1`
       );
       res.json({ settings: rows[0] ?? null });

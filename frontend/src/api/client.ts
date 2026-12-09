@@ -7,6 +7,7 @@ import type {
   PaymentMethod,
   Product,
   ProductInput,
+  ProfileUpdateInput,
   StoreSettings,
   SupportChat,
   SupportMessage,
@@ -93,6 +94,11 @@ export const api = {
         body: JSON.stringify(payload),
       }),
     me: () => request<{ user: User }>("/auth/me"),
+    updateProfile: (payload: ProfileUpdateInput) =>
+      request<{ token: string; user: User }>("/auth/profile", {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      }),
   },
 
   categories: {
@@ -188,6 +194,7 @@ export const api = {
       free_shipping_above: number;
       allow_registration: boolean;
       maintenance_mode: boolean;
+      promo_banners?: string;
     }) =>
       request<{ settings: StoreSettings }>("/admin/settings", {
         method: "PUT",

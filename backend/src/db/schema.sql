@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash VARCHAR(255) NOT NULL,
   role ENUM('customer', 'admin') NOT NULL DEFAULT 'customer',
   is_active TINYINT(1) NOT NULL DEFAULT 1,
+  phone VARCHAR(30) NULL,
+  address VARCHAR(500) NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
@@ -78,6 +80,7 @@ CREATE TABLE IF NOT EXISTS store_settings (
   free_shipping_above DECIMAL(10, 2) NOT NULL DEFAULT 999,
   allow_registration TINYINT(1) NOT NULL DEFAULT 1,
   maintenance_mode TINYINT(1) NOT NULL DEFAULT 0,
+  promo_banners TEXT NULL,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 

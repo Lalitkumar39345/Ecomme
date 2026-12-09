@@ -184,6 +184,41 @@ export async function ensureSchemaAndSeed(): Promise<void> {
   await pool.query(
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER role"
   );
+  await pool.query(
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(30) NULL AFTER is_active"
+  );
+  await pool.query(
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS address VARCHAR(500) NULL AFTER phone"
+  );
+  await pool.query(
+    "ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS promo_banners TEXT NULL AFTER maintenance_mode"
+  );
+
+  const defaultPromos = JSON.stringify([
+    {
+      badge: "FLASH SALE",
+      text: "Flat 25% OFF on Electronics · Use code TECH25",
+      category: "electronics",
+    },
+    {
+      badge: "FREE SHIPPING",
+      text: "Zero delivery fee on orders above ₹999",
+    },
+    {
+      badge: "NEW DROP",
+      text: "Fresh Fashion arrivals · Sneakers & Overshirts up to 20% OFF",
+      category: "fashion",
+    },
+    {
+      badge: "HOME DEALS",
+      text: "Upgrade your desk setup · Lamps & Coffee Sets starting ₹1,799",
+      category: "home-living",
+    },
+    {
+      badge: "SPECIAL OFFER",
+      text: "Extra 10% instant discount on UPI & Card checkout",
+    },
+  ]);
 
   const [settingsRows] = await pool.query<CountRow[]>(
     "SELECT COUNT(*) AS total FROM store_settings WHERE id = 1"
@@ -191,15 +226,21 @@ export async function ensureSchemaAndSeed(): Promise<void> {
   if ((settingsRows[0]?.total ?? 0) === 0) {
     await pool.query(
       `INSERT INTO store_settings
-        (id, store_name, hero_title, hero_subtitle, shipping_fee, free_shipping_above, allow_registration, maintenance_mode)
-       VALUES (1, ?, ?, ?, ?, ?, 1, 0)`,
+        (id, store_name, hero_title, hero_subtitle, shipping_fee, free_shipping_above, allow_registration, maintenance_mode, promo_banners)
+       VALUES (1, ?, ?, ?, ?, ?, 1, 0, ?)`,
       [
         "Ecomme",
         "Curated everyday essentials, built for modern living.",
         "Browse electronics, fashion, workspace gear, and home upgrades with real-time MySQL inventory and instant checkout.",
         0,
         999,
+        defaultPromos,
       ]
+    );
+  } else {
+    await pool.query(
+      "UPDATE store_settings SET promo_banners = ? WHERE id = 1 AND promo_banners IS NULL",
+      [defaultPromos]
     );
   }
 

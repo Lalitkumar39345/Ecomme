@@ -1,5 +1,5 @@
 import { CheckCircle2, X } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
@@ -23,11 +23,18 @@ export function CheckoutModal({
   const { items, subtotal, clearCart } = useCart();
 
   const [shippingName, setShippingName] = useState(user?.name ?? "");
-  const [shippingPhone, setShippingPhone] = useState("");
-  const [shippingAddress, setShippingAddress] = useState("");
+  const [shippingPhone, setShippingPhone] = useState(user?.phone ?? "");
+  const [shippingAddress, setShippingAddress] = useState(user?.address ?? "");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!open || !user) return;
+    setShippingName((prev) => prev || user.name);
+    setShippingPhone((prev) => prev || user.phone || "");
+    setShippingAddress((prev) => prev || user.address || "");
+  }, [open, user]);
 
   if (!open) return null;
 

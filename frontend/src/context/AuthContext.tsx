@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { api, getStoredToken, setStoredToken } from "../api/client";
-import type { User } from "../types";
+import type { ProfileUpdateInput, User } from "../types";
 
 interface AuthContextValue {
   user: User | null;
@@ -14,6 +14,7 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<User>;
   adminLogin: (email: string, password: string) => Promise<User>;
   register: (name: string, email: string, password: string) => Promise<User>;
+  updateProfile: (payload: ProfileUpdateInput) => Promise<User>;
   logout: () => void;
 }
 
@@ -65,6 +66,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return res.user;
   }
 
+  async function updateProfile(payload: ProfileUpdateInput): Promise<User> {
+    const res = await api.auth.updateProfile(payload);
+    setStoredToken(res.token);
+    setUser(res.user);
+    return res.user;
+  }
+
   function logout(): void {
     setStoredToken(null);
     setUser(null);
@@ -72,7 +80,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, adminLogin, register, logout }}
+      value={{
+        user,
+        loading,
+        login,
+        adminLogin,
+        register,
+        updateProfile,
+        logout,
+      }}
     >
       {children}
     </AuthContext.Provider>

@@ -54,13 +54,6 @@ export function UserLoginPage({
     }
   }
 
-  function fillDemoCustomer(): void {
-    setMode("login");
-    setError(null);
-    setEmail("customer@ecomme.local");
-    setPassword("customer123");
-  }
-
   return (
     <section className="auth-page-wrap">
       <div className="auth-page-card">
@@ -160,19 +153,6 @@ export function UserLoginPage({
             </button>
           </form>
         )}
-
-        <div className="demo-box">
-          <span>Demo customer credentials:</span>
-          <div className="demo-actions">
-            <button
-              type="button"
-              className="btn btn-outline btn-xs"
-              onClick={fillDemoCustomer}
-            >
-              Fill Demo Customer
-            </button>
-          </div>
-        </div>
       </div>
     </section>
   );

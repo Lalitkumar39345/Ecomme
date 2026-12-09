@@ -9,12 +9,15 @@ import { Navbar } from "./components/Navbar";
 import { OrdersView } from "./components/OrdersView";
 import { ProductCard } from "./components/ProductCard";
 import { ProductModal } from "./components/ProductModal";
+import { PromoScroller } from "./components/PromoScroller";
+import { Sidebar } from "./components/Sidebar";
 import { SupportChatWidget } from "./components/SupportChatWidget";
 import { useAuth } from "./context/AuthContext";
 import { useCart } from "./context/CartContext";
 import { AdminLoginPage } from "./pages/AdminLoginPage";
+import { ProfilePage } from "./pages/ProfilePage";
 import { UserLoginPage } from "./pages/UserLoginPage";
-import type { Category, Product, StoreSettings } from "./types";
+import type { AdminSection, Category, Product, StoreSettings } from "./types";
 
 export default function App() {
   const { user, loading: authLoading } = useAuth();
@@ -34,6 +37,9 @@ export default function App() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [cartOpen, setCartOpen] = useState<boolean>(false);
   const [checkoutOpen, setCheckoutOpen] = useState<boolean>(false);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [adminSection, setAdminSection] = useState<AdminSection>("overview");
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((message: string) => {
@@ -112,6 +118,14 @@ export default function App() {
     setCheckoutOpen(true);
   }
 
+  function handleToggleSidebar(): void {
+    if (window.innerWidth <= 960) {
+      setSidebarOpen((prev) => !prev);
+    } else {
+      setSidebarCollapsed((prev) => !prev);
+    }
+  }
+
   const storeName = settings?.store_name ?? "Ecomme";
   const isMaintenanceBlocked =
     settings?.maintenance_mode === 1 && user?.role !== "admin";
@@ -144,6 +158,11 @@ export default function App() {
         </div>
       </section>
 
+      <PromoScroller
+        rawPromos={settings?.promo_banners}
+        onSelectCategory={setSelectedCategory}
+      />
+
       <section className="toolbar">
         <div className="category-pills">
           <button
@@ -157,9 +176,8 @@ export default function App() {
             <button
               key={cat.id}
               type="button"
-              className={`pill ${
-                selectedCategory === cat.slug ? "active" : ""
-              }`}
+              className={`pill ${selectedCategory === cat.slug ? "active" : ""
+                }`}
               onClick={() => setSelectedCategory(cat.slug)}
             >
               {cat.name}
@@ -209,92 +227,120 @@ export default function App() {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onOpenCart={() => setCartOpen(true)}
+        onToggleSidebar={handleToggleSidebar}
       />
 
-      <main className="container main-content">
-        <Routes>
-          <Route path="/" element={storefrontElement} />
+      <div className="workspace-layout">
+        <Sidebar
+          open={sidebarOpen}
+          collapsed={sidebarCollapsed}
+          categories={categories}
+          selectedCategory={selectedCategory}
+          adminSection={adminSection}
+          onCloseMobile={() => setSidebarOpen(false)}
+          onSelectCategory={setSelectedCategory}
+          onSelectAdminSection={setAdminSection}
+        />
 
-          <Route
-            path="/login"
-            element={
-              <UserLoginPage
-                initialMode="login"
-                allowRegistration={(settings?.allow_registration ?? 1) === 1}
-                storeName={storeName}
-                onSuccess={showToast}
+        <div className="workspace-main">
+          <main className="container main-content">
+            <Routes>
+              <Route path="/" element={storefrontElement} />
+
+              <Route
+                path="/login"
+                element={
+                  <UserLoginPage
+                    initialMode="login"
+                    allowRegistration={(settings?.allow_registration ?? 1) === 1}
+                    storeName={storeName}
+                    onSuccess={showToast}
+                  />
+                }
               />
-            }
-          />
 
-          <Route
-            path="/register"
-            element={
-              <UserLoginPage
-                initialMode="register"
-                allowRegistration={(settings?.allow_registration ?? 1) === 1}
-                storeName={storeName}
-                onSuccess={showToast}
+              <Route
+                path="/register"
+                element={
+                  <UserLoginPage
+                    initialMode="register"
+                    allowRegistration={(settings?.allow_registration ?? 1) === 1}
+                    storeName={storeName}
+                    onSuccess={showToast}
+                  />
+                }
               />
-            }
-          />
 
-          <Route
-            path="/admin/login"
-            element={
-              <AdminLoginPage storeName={storeName} onSuccess={showToast} />
-            }
-          />
+              <Route
+                path="/admin/login"
+                element={
+                  <AdminLoginPage storeName={storeName} onSuccess={showToast} />
+                }
+              />
 
-          <Route
-            path="/orders"
-            element={
-              authLoading ? (
-                <div className="panel-message">Checking session...</div>
-              ) : user ? (
-                <OrdersView />
-              ) : (
-                <Navigate to="/login" state={{ from: "/orders" }} replace />
-              )
-            }
-          />
+              <Route
+                path="/orders"
+                element={
+                  authLoading ? (
+                    <div className="panel-message">Checking session...</div>
+                  ) : user ? (
+                    <OrdersView />
+                  ) : (
+                    <Navigate to="/login" state={{ from: "/orders" }} replace />
+                  )
+                }
+              />
 
-          <Route
-            path="/admin"
-            element={
-              authLoading ? (
-                <div className="panel-message">Checking admin session...</div>
-              ) : user?.role === "admin" ? (
-                <AdminPanel
-                  categories={categories}
-                  onDataChanged={() => {
-                    void loadProducts();
-                    void loadCategories();
-                  }}
-                  onSettingsUpdated={setSettings}
-                  onNotify={showToast}
-                />
-              ) : (
-                <Navigate to="/admin/login" replace />
-              )
-            }
-          />
+              <Route
+                path="/profile"
+                element={
+                  authLoading ? (
+                    <div className="panel-message">Checking session...</div>
+                  ) : user ? (
+                    <ProfilePage onNotify={showToast} />
+                  ) : (
+                    <Navigate to="/login" state={{ from: "/profile" }} replace />
+                  )
+                }
+              />
 
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
+              <Route
+                path="/admin"
+                element={
+                  authLoading ? (
+                    <div className="panel-message">Checking admin session...</div>
+                  ) : user?.role === "admin" ? (
+                    <AdminPanel
+                      categories={categories}
+                      activeSection={adminSection}
+                      onSectionChange={setAdminSection}
+                      onDataChanged={() => {
+                        void loadProducts();
+                        void loadCategories();
+                      }}
+                      onSettingsUpdated={setSettings}
+                      onNotify={showToast}
+                    />
+                  ) : (
+                    <Navigate to="/admin/login" replace />
+                  )
+                }
+              />
 
-      <footer className="site-footer">
-        <div className="container footer-inner">
-          <span className="muted small">
-            {storeName} · TypeScript + Node.js + MySQL
-          </span>
-          <div className="footer-links">
-            <Link to="/login">Customer Login</Link>
-            <Link to="/admin/login">Admin Login</Link>
-          </div>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </main>
+
+          <footer className="site-footer">
+            <div className="container footer-inner">
+              <span className="muted small">
+                {storeName} · all rights reserved &copy; {new Date().getFullYear()}
+              </span>
+
+            </div>
+          </footer>
         </div>
-      </footer>
+      </div>
 
       {selectedProduct && (
         <ProductModal

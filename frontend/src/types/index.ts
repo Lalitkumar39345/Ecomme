@@ -1,12 +1,32 @@
 export type UserRole = "customer" | "admin";
 
+export type AdminSection =
+  | "overview"
+  | "products"
+  | "categories"
+  | "orders"
+  | "users"
+  | "support"
+  | "settings";
+
 export interface User {
   id: number;
   name: string;
   email: string;
   role: UserRole;
   is_active?: number;
+  phone?: string | null;
+  address?: string | null;
   created_at?: string;
+}
+
+export interface ProfileUpdateInput {
+  name?: string;
+  email?: string;
+  phone?: string | null;
+  address?: string | null;
+  currentPassword?: string;
+  newPassword?: string;
 }
 
 export interface AdminUser extends User {
@@ -87,6 +107,18 @@ export type ProductInput = {
   featured: boolean;
 };
 
+export type PromoTheme = "orange" | "blue" | "dark" | "teal" | "purple";
+
+export interface PromoBanner {
+  badge: string;
+  text: string;
+  subtitle?: string;
+  offerStrip?: string;
+  imageUrl?: string;
+  theme?: PromoTheme;
+  category?: string;
+}
+
 export interface StoreSettings {
   store_name: string;
   hero_title: string;
@@ -95,6 +127,7 @@ export interface StoreSettings {
   free_shipping_above: number;
   allow_registration: number;
   maintenance_mode: number;
+  promo_banners?: string | null;
 }
 
 export interface AdminOverview {

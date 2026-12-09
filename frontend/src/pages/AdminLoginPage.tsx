@@ -40,12 +40,6 @@ export function AdminLoginPage({
     }
   }
 
-  function fillDemoAdmin(): void {
-    setError(null);
-    setEmail("admin@ecomme.local");
-    setPassword("admin123");
-  }
-
   return (
     <section className="auth-page-wrap">
       <div className="auth-page-card auth-admin-card">
@@ -99,19 +93,6 @@ export function AdminLoginPage({
             {submitting ? "Verifying Admin..." : "Sign In to Admin Panel"}
           </button>
         </form>
-
-        <div className="demo-box demo-box-dark">
-          <span>Demo administrator credentials:</span>
-          <div className="demo-actions">
-            <button
-              type="button"
-              className="btn btn-outline btn-xs"
-              onClick={fillDemoAdmin}
-            >
-              Fill Demo Admin
-            </button>
-          </div>
-        </div>
       </div>
     </section>
   );

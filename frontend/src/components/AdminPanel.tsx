@@ -17,31 +17,28 @@ import { useAuth } from "../context/AuthContext";
 import { AdminSupportTab } from "./AdminSupportTab";
 import type {
   AdminOverview,
+  AdminSection,
   AdminUser,
   Category,
   Order,
   OrderStatus,
   Product,
+  PromoBanner,
+  PromoTheme,
   StoreSettings,
   UserRole,
 } from "../types";
 import { formatDate, formatPrice } from "../utils/format";
+import { DEFAULT_PROMOS, parsePromoBanners } from "../utils/promos";
 
 interface AdminPanelProps {
   categories: Category[];
+  activeSection?: AdminSection;
+  onSectionChange?: (section: AdminSection) => void;
   onDataChanged: () => void;
   onSettingsUpdated: (settings: StoreSettings) => void;
   onNotify: (message: string) => void;
 }
-
-type AdminSection =
-  | "overview"
-  | "products"
-  | "categories"
-  | "orders"
-  | "users"
-  | "support"
-  | "settings";
 
 const IMAGE_PRESETS = [
   "/images/headphones.svg",
@@ -64,12 +61,19 @@ const ORDER_STATUSES: OrderStatus[] = [
 
 export function AdminPanel({
   categories,
+  activeSection,
+  onSectionChange,
   onDataChanged,
   onSettingsUpdated,
   onNotify,
 }: AdminPanelProps) {
   const { user: currentUser } = useAuth();
-  const [subTab, setSubTab] = useState<AdminSection>("overview");
+  const [internalTab, setInternalTab] = useState<AdminSection>("overview");
+  const subTab = activeSection ?? internalTab;
+  const setSubTab = (section: AdminSection): void => {
+    setInternalTab(section);
+    onSectionChange?.(section);
+  };
   const [loading, setLoading] = useState(true);
 
   const [overview, setOverview] = useState<AdminOverview | null>(null);
@@ -111,6 +115,7 @@ export function AdminPanel({
   const [freeShippingAbove, setFreeShippingAbove] = useState("999");
   const [allowRegistration, setAllowRegistration] = useState(true);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [promoList, setPromoList] = useState<PromoBanner[]>(DEFAULT_PROMOS);
   const [supportUnread, setSupportUnread] = useState(0);
 
   async function loadAllAdminData(): Promise<void> {
@@ -143,6 +148,7 @@ export function AdminPanel({
       setFreeShippingAbove(String(s.free_shipping_above));
       setAllowRegistration(s.allow_registration === 1);
       setMaintenanceMode(s.maintenance_mode === 1);
+      setPromoList(parsePromoBanners(s.promo_banners));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "Failed to load admin data");
     } finally {
@@ -339,6 +345,21 @@ export function AdminPanel({
 
   async function handleSaveSettings(e: FormEvent): Promise<void> {
     e.preventDefault();
+    const cleanedPromos = promoList
+      .map((p) => {
+        const next: PromoBanner = {
+          badge: p.badge.trim(),
+          text: p.text.trim(),
+        };
+        if (p.subtitle?.trim()) next.subtitle = p.subtitle.trim();
+        if (p.offerStrip?.trim()) next.offerStrip = p.offerStrip.trim();
+        if (p.imageUrl?.trim()) next.imageUrl = p.imageUrl.trim();
+        if (p.theme) next.theme = p.theme;
+        if (p.category?.trim()) next.category = p.category.trim();
+        return next;
+      })
+      .filter((p) => p.badge && p.text);
+
     try {
       const res = await api.admin.updateSettings({
         store_name: storeName,
@@ -348,8 +369,10 @@ export function AdminPanel({
         free_shipping_above: Number(freeShippingAbove),
         allow_registration: allowRegistration,
         maintenance_mode: maintenanceMode,
+        promo_banners: JSON.stringify(cleanedPromos),
       });
       setSettings(res.settings);
+      setPromoList(parsePromoBanners(res.settings.promo_banners));
       onSettingsUpdated(res.settings);
       onNotify("Store settings saved to MySQL.");
     } catch (err) {
@@ -1113,6 +1136,165 @@ export function AdminPanel({
             />
             <span>Enable Maintenance Mode (pauses customer storefront & checkout)</span>
           </label>
+
+          <div className="promo-editor">
+            <div className="table-head-row">
+              <strong>Ads & Discount Scroller Items</strong>
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() =>
+                  setPromoList((prev) => [
+                    ...prev,
+                    {
+                      badge: "OFFER",
+                      text: "New limited-time deal!",
+                      subtitle: "Special discounts available now",
+                      offerStrip: "BANK OFFER · 10% Instant Discount*",
+                      imageUrl: "/images/headphones.svg",
+                      theme: "orange",
+                    },
+                  ])
+                }
+              >
+                <Plus size={14} />
+                <span>Add Deal</span>
+              </button>
+            </div>
+
+            <div className="promo-editor-list">
+              {promoList.map((promo, idx) => (
+                <div key={idx} className="promo-editor-card">
+                  <div className="promo-editor-row">
+                    <input
+                      type="text"
+                      placeholder="Badge (e.g. UP TO 40% OFF)"
+                      value={promo.badge}
+                      onChange={(e) =>
+                        setPromoList((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, badge: e.target.value } : item
+                          )
+                        )
+                      }
+                    />
+                    <input
+                      type="text"
+                      placeholder="Headline (e.g. Electronics Mega Sale)"
+                      value={promo.text}
+                      onChange={(e) =>
+                        setPromoList((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, text: e.target.value } : item
+                          )
+                        )
+                      }
+                    />
+                    <select
+                      value={promo.category ?? ""}
+                      onChange={(e) =>
+                        setPromoList((prev) =>
+                          prev.map((item, i) => {
+                            if (i !== idx) return item;
+                            const val = e.target.value;
+                            if (!val) {
+                              const { category: _removed, ...rest } = item;
+                              return rest;
+                            }
+                            return { ...item, category: val };
+                          })
+                        )
+                      }
+                    >
+                      <option value="">No category link</option>
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.slug}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="icon-btn text-danger"
+                      onClick={() =>
+                        setPromoList((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      title="Remove deal"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+
+                  <div className="promo-editor-row">
+                    <select
+                      value={promo.theme ?? "orange"}
+                      onChange={(e) =>
+                        setPromoList((prev) =>
+                          prev.map((item, i) =>
+                            i === idx
+                              ? { ...item, theme: e.target.value as PromoTheme }
+                              : item
+                          )
+                        )
+                      }
+                    >
+                      <option value="orange">Orange Theme</option>
+                      <option value="blue">Blue Theme</option>
+                      <option value="dark">Dark Theme</option>
+                      <option value="teal">Teal Theme</option>
+                      <option value="purple">Purple Theme</option>
+                    </select>
+                    <input
+                      type="text"
+                      placeholder="Subtitle / Price (e.g. From ₹2,499*)"
+                      value={promo.subtitle ?? ""}
+                      onChange={(e) =>
+                        setPromoList((prev) =>
+                          prev.map((item, i) =>
+                            i === idx
+                              ? { ...item, subtitle: e.target.value }
+                              : item
+                          )
+                        )
+                      }
+                    />
+                    <input
+                      type="text"
+                      placeholder="Bottom offer strip"
+                      value={promo.offerStrip ?? ""}
+                      onChange={(e) =>
+                        setPromoList((prev) =>
+                          prev.map((item, i) =>
+                            i === idx
+                              ? { ...item, offerStrip: e.target.value }
+                              : item
+                          )
+                        )
+                      }
+                    />
+                    <select
+                      value={promo.imageUrl ?? IMAGE_PRESETS[0]}
+                      onChange={(e) =>
+                        setPromoList((prev) =>
+                          prev.map((item, i) =>
+                            i === idx
+                              ? { ...item, imageUrl: e.target.value }
+                              : item
+                          )
+                        )
+                      }
+                    >
+                      {IMAGE_PRESETS.map((img) => (
+                        <option key={img} value={img}>
+                          {img.replace("/images/", "")}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
 
           <div className="form-actions">
             <button type="submit" className="btn btn-primary">
