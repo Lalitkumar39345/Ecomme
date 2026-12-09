@@ -40,6 +40,46 @@ interface RecentOrderRow extends RowDataPacket {
   created_at: string;
 }
 
+interface DailySaleRow extends RowDataPacket {
+  day: string;
+  revenue: number;
+  orders: number;
+}
+
+interface CategorySaleRow extends RowDataPacket {
+  categoryName: string;
+  revenue: number;
+  units: number;
+}
+
+interface AdminReviewRow extends RowDataPacket {
+  id: number;
+  product_id: number;
+  product_name: string;
+  user_id: number;
+  user_name: string;
+  rating: number;
+  comment: string;
+  created_at: string;
+}
+
+interface EmailLogRow extends RowDataPacket {
+  id: number;
+  recipient_email: string;
+  subject: string;
+  body: string;
+  status: string;
+  created_at: string;
+}
+
+function escapeCsv(val: unknown): string {
+  const str = String(val ?? "");
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
 interface AdminUserRow extends RowDataPacket {
   id: number;
   name: string;
@@ -70,46 +110,76 @@ router.use(authenticate, requireAdmin);
 router.get(
   "/overview",
   asyncHandler(async (_req, res: Response) => {
-    const [[orderStats], [productStats], [userStats], [lowStockProducts], [recentOrders]] =
-      await Promise.all([
-        pool.query<OverviewRow[]>(
-          `SELECT
-            COALESCE(SUM(CASE WHEN status != 'cancelled' THEN total_amount ELSE 0 END), 0) AS totalRevenue,
-            COUNT(*) AS totalOrders,
-            COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pendingOrders,
-            COALESCE(SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END), 0) AS deliveredOrders,
-            COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelledOrders
-          FROM orders`
-        ),
-        pool.query<ProductStatsRow[]>(
-          `SELECT
-            COUNT(*) AS totalProducts,
-            COALESCE(SUM(CASE WHEN stock > 0 AND stock <= 5 THEN 1 ELSE 0 END), 0) AS lowStockCount,
-            COALESCE(SUM(CASE WHEN stock = 0 THEN 1 ELSE 0 END), 0) AS outOfStockCount
-          FROM products`
-        ),
-        pool.query<UserStatsRow[]>(
-          `SELECT
-            COUNT(*) AS totalUsers,
-            COALESCE(SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END), 0) AS activeUsers,
-            COALESCE(SUM(CASE WHEN role = 'admin' THEN 1 ELSE 0 END), 0) AS adminCount
-          FROM users`
-        ),
-        pool.query<LowStockProductRow[]>(
-          `SELECT id, name, stock, price
-           FROM products
-           WHERE stock <= 5
-           ORDER BY stock ASC, id ASC
-           LIMIT 8`
-        ),
-        pool.query<RecentOrderRow[]>(
-          `SELECT o.id, u.name AS customer_name, o.total_amount, o.status, o.created_at
-           FROM orders o
-           JOIN users u ON o.user_id = u.id
-           ORDER BY o.created_at DESC
-           LIMIT 6`
-        ),
-      ]);
+    const [
+      [orderStats],
+      [productStats],
+      [userStats],
+      [lowStockProducts],
+      [recentOrders],
+      [dailySales],
+      [categorySales],
+    ] = await Promise.all([
+      pool.query<OverviewRow[]>(
+        `SELECT
+          COALESCE(SUM(CASE WHEN status != 'cancelled' THEN total_amount ELSE 0 END), 0) AS totalRevenue,
+          COUNT(*) AS totalOrders,
+          COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pendingOrders,
+          COALESCE(SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END), 0) AS deliveredOrders,
+          COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelledOrders
+        FROM orders`
+      ),
+      pool.query<ProductStatsRow[]>(
+        `SELECT
+          COUNT(*) AS totalProducts,
+          COALESCE(SUM(CASE WHEN stock > 0 AND stock <= 5 THEN 1 ELSE 0 END), 0) AS lowStockCount,
+          COALESCE(SUM(CASE WHEN stock = 0 THEN 1 ELSE 0 END), 0) AS outOfStockCount
+        FROM products`
+      ),
+      pool.query<UserStatsRow[]>(
+        `SELECT
+          COUNT(*) AS totalUsers,
+          COALESCE(SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END), 0) AS activeUsers,
+          COALESCE(SUM(CASE WHEN role = 'admin' THEN 1 ELSE 0 END), 0) AS adminCount
+        FROM users`
+      ),
+      pool.query<LowStockProductRow[]>(
+        `SELECT id, name, stock, price
+         FROM products
+         WHERE stock <= 5
+         ORDER BY stock ASC, id ASC
+         LIMIT 8`
+      ),
+      pool.query<RecentOrderRow[]>(
+        `SELECT o.id, u.name AS customer_name, o.total_amount, o.status, o.created_at
+         FROM orders o
+         JOIN users u ON o.user_id = u.id
+         ORDER BY o.created_at DESC
+         LIMIT 6`
+      ),
+      pool.query<DailySaleRow[]>(
+        `SELECT
+          DATE_FORMAT(created_at, '%Y-%m-%d') AS day,
+          COALESCE(SUM(CASE WHEN status != 'cancelled' THEN total_amount ELSE 0 END), 0) AS revenue,
+          COUNT(*) AS orders
+         FROM orders
+         WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+         GROUP BY DATE_FORMAT(created_at, '%Y-%m-%d')
+         ORDER BY day ASC`
+      ),
+      pool.query<CategorySaleRow[]>(
+        `SELECT
+          COALESCE(c.name, 'Uncategorized') AS categoryName,
+          COALESCE(SUM(oi.unit_price * oi.quantity), 0) AS revenue,
+          COALESCE(SUM(oi.quantity), 0) AS units
+         FROM order_items oi
+         JOIN orders o ON oi.order_id = o.id
+         LEFT JOIN products p ON oi.product_id = p.id
+         LEFT JOIN categories c ON p.category_id = c.id
+         WHERE o.status != 'cancelled'
+         GROUP BY c.id, c.name
+         ORDER BY revenue DESC`
+      ),
+    ]);
 
     res.json({
       stats: {
@@ -133,6 +203,8 @@ router.get(
       },
       lowStockProducts,
       recentOrders,
+      dailySales,
+      categorySales,
     });
   })
 );
@@ -322,6 +394,139 @@ router.put(
       "SELECT * FROM store_settings WHERE id = 1"
     );
     res.json({ settings: rows[0] });
+  })
+);
+
+router.get(
+  "/reviews",
+  asyncHandler(async (_req, res: Response) => {
+    const [reviews] = await pool.query<AdminReviewRow[]>(
+      `SELECT r.id, r.product_id, p.name AS product_name, r.user_id, u.name AS user_name,
+              r.rating, r.comment, r.created_at
+       FROM product_reviews r
+       JOIN products p ON r.product_id = p.id
+       JOIN users u ON r.user_id = u.id
+       ORDER BY r.created_at DESC`
+    );
+    res.json({ reviews });
+  })
+);
+
+router.get(
+  "/email-logs",
+  asyncHandler(async (_req, res: Response) => {
+    const [logs] = await pool.query<EmailLogRow[]>(
+      "SELECT * FROM email_logs ORDER BY created_at DESC LIMIT 40"
+    );
+    res.json({ logs });
+  })
+);
+
+router.get(
+  "/export/orders.csv",
+  asyncHandler(async (_req, res: Response) => {
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `SELECT o.id, u.name AS customer_name, u.email AS customer_email,
+              o.status, o.payment_method, o.payment_status, o.coupon_code,
+              o.discount_amount, o.shipping_fee, o.total_amount,
+              o.shipping_name, o.shipping_phone, o.shipping_address, o.created_at
+       FROM orders o
+       JOIN users u ON o.user_id = u.id
+       ORDER BY o.created_at DESC`
+    );
+
+    const headers = [
+      "Order ID",
+      "Customer",
+      "Email",
+      "Status",
+      "Payment Method",
+      "Payment Status",
+      "Coupon",
+      "Discount",
+      "Shipping",
+      "Total Amount",
+      "Recipient",
+      "Phone",
+      "Address",
+      "Created At",
+    ];
+
+    const lines = [headers.join(",")];
+    for (const r of rows) {
+      lines.push(
+        [
+          r.id,
+          r.customer_name,
+          r.customer_email,
+          r.status,
+          r.payment_method,
+          r.payment_status,
+          r.coupon_code ?? "",
+          r.discount_amount,
+          r.shipping_fee,
+          r.total_amount,
+          r.shipping_name,
+          r.shipping_phone,
+          r.shipping_address,
+          r.created_at,
+        ]
+          .map(escapeCsv)
+          .join(",")
+      );
+    }
+
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader(
+      "Content-Disposition",
+      'attachment; filename="orders-export.csv"'
+    );
+    res.send(lines.join("\n"));
+  })
+);
+
+router.get(
+  "/export/products.csv",
+  asyncHandler(async (_req, res: Response) => {
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `SELECT p.id, p.name, c.name AS category_name, p.price, p.stock, p.featured, p.created_at
+       FROM products p
+       LEFT JOIN categories c ON p.category_id = c.id
+       ORDER BY p.id ASC`
+    );
+
+    const headers = [
+      "Product ID",
+      "Name",
+      "Category",
+      "Price",
+      "Stock",
+      "Featured",
+      "Created At",
+    ];
+    const lines = [headers.join(",")];
+    for (const r of rows) {
+      lines.push(
+        [
+          r.id,
+          r.name,
+          r.category_name ?? "Uncategorized",
+          r.price,
+          r.stock,
+          r.featured ? "Yes" : "No",
+          r.created_at,
+        ]
+          .map(escapeCsv)
+          .join(",")
+      );
+    }
+
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader(
+      "Content-Disposition",
+      'attachment; filename="inventory-export.csv"'
+    );
+    res.send(lines.join("\n"));
   })
 );
 

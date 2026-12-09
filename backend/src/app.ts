@@ -5,10 +5,13 @@ import { env } from "./config/env.js";
 import { pool } from "./config/db.js";
 import authRoutes from "./routes/auth.routes.js";
 import categoryRoutes from "./routes/category.routes.js";
-import productRoutes from "./routes/product.routes.js";
+import productRoutes, { uploadsDir } from "./routes/product.routes.js";
 import orderRoutes from "./routes/order.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
 import supportRoutes from "./routes/support.routes.js";
+import couponRoutes from "./routes/coupon.routes.js";
+import wishlistRoutes from "./routes/wishlist.routes.js";
+import paymentRoutes from "./routes/payment.routes.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 
 export function createApp() {
@@ -21,6 +24,7 @@ export function createApp() {
     })
   );
   app.use(express.json());
+  app.use("/uploads", express.static(uploadsDir));
 
   app.get("/api/health", async (_req, res) => {
     try {
@@ -51,6 +55,9 @@ export function createApp() {
   app.use("/api/orders", orderRoutes);
   app.use("/api/admin", adminRoutes);
   app.use("/api/support", supportRoutes);
+  app.use("/api/coupons", couponRoutes);
+  app.use("/api/wishlist", wishlistRoutes);
+  app.use("/api/payments", paymentRoutes);
 
   app.use(errorHandler);
 

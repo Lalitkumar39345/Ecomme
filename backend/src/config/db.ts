@@ -193,6 +193,30 @@ export async function ensureSchemaAndSeed(): Promise<void> {
   await pool.query(
     "ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS promo_banners TEXT NULL AFTER maintenance_mode"
   );
+  await pool.query(
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS gallery_urls TEXT NULL AFTER image_url"
+  );
+  await pool.query(
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS variants TEXT NULL AFTER gallery_urls"
+  );
+  await pool.query(
+    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount_amount DECIMAL(10, 2) NOT NULL DEFAULT 0 AFTER total_amount"
+  );
+  await pool.query(
+    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_fee DECIMAL(10, 2) NOT NULL DEFAULT 0 AFTER discount_amount"
+  );
+  await pool.query(
+    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS coupon_code VARCHAR(60) NULL AFTER shipping_fee"
+  );
+  await pool.query(
+    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status ENUM('unpaid', 'paid', 'refunded') NOT NULL DEFAULT 'unpaid' AFTER payment_method"
+  );
+  await pool.query(
+    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_reference VARCHAR(191) NULL AFTER payment_status"
+  );
+  await pool.query(
+    "ALTER TABLE order_items ADD COLUMN IF NOT EXISTS selected_variant VARCHAR(100) NULL AFTER product_name"
+  );
 
   const defaultPromos = JSON.stringify([
     {
@@ -306,4 +330,30 @@ export async function ensureSchemaAndSeed(): Promise<void> {
       ]
     );
   }
+
+  const [couponCountRows] = await pool.query<CountRow[]>(
+    "SELECT COUNT(*) AS total FROM coupons"
+  );
+  if ((couponCountRows[0]?.total ?? 0) === 0) {
+    await pool.query(
+      `INSERT INTO coupons
+        (code, discount_type, discount_value, min_order_amount, max_discount, is_active)
+       VALUES
+        ('TECH25', 'percent', 25, 999, 1500, 1),
+        ('WELCOME100', 'flat', 100, 499, NULL, 1)`
+    );
+  }
+
+  await pool.query(
+    `UPDATE products SET variants = ? WHERE slug = 'aerosound-anc-wireless-headphones' AND variants IS NULL`,
+    [JSON.stringify(["Matte Black", "Midnight Blue", "Silver"])]
+  );
+  await pool.query(
+    `UPDATE products SET variants = ? WHERE slug = 'urbanstride-knit-sneakers' AND variants IS NULL`,
+    [JSON.stringify(["UK 7", "UK 8", "UK 9", "UK 10"])]
+  );
+  await pool.query(
+    `UPDATE products SET variants = ? WHERE slug = 'classic-merino-overshirt' AND variants IS NULL`,
+    [JSON.stringify(["S", "M", "L", "XL"])]
+  );
 }

@@ -1,13 +1,21 @@
-import { Package } from "lucide-react";
+import { FileDown, Package, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
-import type { Order } from "../types";
+import type { Order, OrderStatus } from "../types";
 import { formatDate, formatPrice } from "../utils/format";
+
+const TRACK_STEPS: OrderStatus[] = [
+  "pending",
+  "processing",
+  "shipped",
+  "delivered",
+];
 
 export function OrdersView() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
 
   useEffect(() => {
     api.orders
@@ -18,6 +26,33 @@ export function OrdersView() {
       )
       .finally(() => setLoading(false));
   }, []);
+
+  async function handleCancelOrder(orderId: number): Promise<void> {
+    setBusyId(orderId);
+    try {
+      const res = await api.orders.cancel(orderId);
+      setOrders((prev) =>
+        prev.map((o) => (o.id === orderId ? res.order : o))
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not cancel order");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleDownloadInvoice(orderId: number): Promise<void> {
+    setBusyId(orderId);
+    try {
+      await api.orders.downloadInvoice(orderId);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not download invoice"
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   if (loading) {
     return <div className="panel-message">Loading your orders...</div>;
@@ -45,41 +80,110 @@ export function OrdersView() {
       </div>
 
       <div className="orders-grid">
-        {orders.map((order) => (
-          <article key={order.id} className="order-card">
-            <div className="order-header">
-              <div>
-                <strong>Order #{order.id}</strong>
-                <span className="muted">{formatDate(order.created_at)}</span>
-              </div>
-              <span className={`status-pill status-${order.status}`}>
-                {order.status}
-              </span>
-            </div>
+        {orders.map((order) => {
+          const stepIndex = TRACK_STEPS.indexOf(order.status);
+          return (
+            <article key={order.id} className="order-card">
+              <div className="order-header">
+                <div>
+                  <strong>Order #{order.id}</strong>
+                  <span className="muted">{formatDate(order.created_at)}</span>
+                </div>
 
-            <ul className="order-items">
-              {order.items.map((item) => (
-                <li key={item.id}>
-                  <span>
-                    {item.product_name} × {item.quantity}
+                <div className="row-actions">
+                  {order.payment_status && (
+                    <span
+                      className={`status-pill ${
+                        order.payment_status === "paid"
+                          ? "status-delivered"
+                          : order.payment_status === "refunded"
+                            ? "status-shipped"
+                            : "status-pending"
+                      }`}
+                    >
+                      {order.payment_status}
+                    </span>
+                  )}
+                  <span className={`status-pill status-${order.status}`}>
+                    {order.status}
                   </span>
-                  <span>{formatPrice(item.unit_price * item.quantity)}</span>
-                </li>
-              ))}
-            </ul>
+                </div>
+              </div>
 
-            <div className="order-footer">
-              <div className="muted small">
-                Ship to: {order.shipping_name} ({order.shipping_phone}) —{" "}
-                {order.shipping_address}
+              {order.status !== "cancelled" && (
+                <div className="order-timeline" aria-label="Order progress">
+                  {TRACK_STEPS.map((step, i) => (
+                    <div
+                      key={step}
+                      className={`timeline-step ${
+                        i <= stepIndex ? "reached" : ""
+                      }`}
+                    >
+                      <span className="timeline-dot" />
+                      <span className="timeline-label">{step}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <ul className="order-items">
+                {order.items.map((item) => (
+                  <li key={item.id}>
+                    <span>
+                      {item.product_name}
+                      {item.selected_variant ? ` (${item.selected_variant})` : ""}{" "}
+                      × {item.quantity}
+                    </span>
+                    <span>{formatPrice(item.unit_price * item.quantity)}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="order-footer">
+                <div className="muted small">
+                  Ship to: {order.shipping_name} ({order.shipping_phone}) —{" "}
+                  {order.shipping_address}
+                  {order.coupon_code && (
+                    <span>
+                      {" "}
+                      · Coupon {order.coupon_code} (−
+                      {formatPrice(order.discount_amount ?? 0)})
+                    </span>
+                  )}
+                </div>
+
+                <div className="row-actions">
+                  {order.status === "pending" && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-xs text-danger"
+                      disabled={busyId === order.id}
+                      onClick={() => void handleCancelOrder(order.id)}
+                    >
+                      <XCircle size={14} />
+                      <span>Cancel</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    disabled={busyId === order.id}
+                    onClick={() => void handleDownloadInvoice(order.id)}
+                  >
+                    <FileDown size={14} />
+                    <span>Invoice PDF</span>
+                  </button>
+
+                  <div className="order-total">
+                    <span>{order.payment_method.toUpperCase()}</span>
+                    <strong>{formatPrice(order.total_amount)}</strong>
+                  </div>
+                </div>
               </div>
-              <div className="order-total">
-                <span>{order.payment_method.toUpperCase()}</span>
-                <strong>{formatPrice(order.total_amount)}</strong>
-              </div>
-            </div>
-          </article>
-        ))}
+            </article>
+          );
+        })}
       </div>
     </section>
   );

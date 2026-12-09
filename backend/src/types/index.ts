@@ -21,3 +21,7 @@ export type OrderStatus =
   | "cancelled";
 
 export type PaymentMethod = "cod" | "card" | "upi";
+
+export type PaymentStatus = "unpaid" | "paid" | "refunded";
+
+export type DiscountType = "percent" | "flat";

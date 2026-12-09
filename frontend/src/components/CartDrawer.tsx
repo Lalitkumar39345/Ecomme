@@ -52,8 +52,11 @@ export function CartDrawer({
             </div>
           ) : (
             <ul className="cart-list">
-              {items.map(({ product, quantity }) => (
-                <li key={product.id} className="cart-item">
+              {items.map(({ product, quantity, selectedVariant }) => (
+                <li
+                  key={`${product.id}-${selectedVariant ?? "default"}`}
+                  className="cart-item"
+                >
                   <img
                     src={product.image_url}
                     alt={product.name}
@@ -61,6 +64,9 @@ export function CartDrawer({
                   />
                   <div className="cart-item-info">
                     <strong>{product.name}</strong>
+                    {selectedVariant && (
+                      <span className="variant-badge">{selectedVariant}</span>
+                    )}
                     <span className="cart-item-price">
                       {formatPrice(product.price)}
                     </span>
@@ -69,7 +75,11 @@ export function CartDrawer({
                         <button
                           type="button"
                           onClick={() =>
-                            updateQuantity(product.id, quantity - 1)
+                            updateQuantity(
+                              product.id,
+                              quantity - 1,
+                              selectedVariant
+                            )
                           }
                         >
                           −
@@ -78,7 +88,11 @@ export function CartDrawer({
                         <button
                           type="button"
                           onClick={() =>
-                            updateQuantity(product.id, quantity + 1)
+                            updateQuantity(
+                              product.id,
+                              quantity + 1,
+                              selectedVariant
+                            )
                           }
                         >
                           +
@@ -87,7 +101,9 @@ export function CartDrawer({
                       <button
                         type="button"
                         className="icon-btn text-danger"
-                        onClick={() => removeFromCart(product.id)}
+                        onClick={() =>
+                          removeFromCart(product.id, selectedVariant)
+                        }
                         aria-label={`Remove ${product.name}`}
                       >
                         <Trash2 size={15} />

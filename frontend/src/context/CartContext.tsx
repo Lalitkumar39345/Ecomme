@@ -14,9 +14,20 @@ interface CartContextValue {
   items: CartItem[];
   totalItems: number;
   subtotal: number;
-  addToCart: (product: Product, quantity?: number) => void;
-  updateQuantity: (productId: number, quantity: number) => void;
-  removeFromCart: (productId: number) => void;
+  addToCart: (
+    product: Product,
+    quantity?: number,
+    selectedVariant?: string | null
+  ) => void;
+  updateQuantity: (
+    productId: number,
+    quantity: number,
+    selectedVariant?: string | null
+  ) => void;
+  removeFromCart: (
+    productId: number,
+    selectedVariant?: string | null
+  ) => void;
   clearCart: () => void;
 }
 
@@ -33,6 +44,17 @@ function loadInitialCart(): CartItem[] {
   }
 }
 
+function sameLineItem(
+  item: CartItem,
+  productId: number,
+  selectedVariant?: string | null
+): boolean {
+  return (
+    item.product.id === productId &&
+    (item.selectedVariant ?? null) === (selectedVariant ?? null)
+  );
+}
+
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>(loadInitialCart);
 
@@ -40,37 +62,63 @@ export function CartProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(CART_KEY, JSON.stringify(items));
   }, [items]);
 
-  function addToCart(product: Product, quantity = 1): void {
+  function addToCart(
+    product: Product,
+    quantity = 1,
+    selectedVariant?: string | null
+  ): void {
     if (product.stock <= 0) return;
 
+    const variant = selectedVariant?.trim() || null;
+
     setItems((prev) => {
-      const existing = prev.find((item) => item.product.id === product.id);
+      const existing = prev.find((item) =>
+        sameLineItem(item, product.id, variant)
+      );
       if (existing) {
         const nextQty = Math.min(product.stock, existing.quantity + quantity);
         return prev.map((item) =>
-          item.product.id === product.id ? { ...item, quantity: nextQty } : item
+          sameLineItem(item, product.id, variant)
+            ? { ...item, quantity: nextQty }
+            : item
         );
       }
-      return [...prev, { product, quantity: Math.min(product.stock, quantity) }];
+      return [
+        ...prev,
+        {
+          product,
+          quantity: Math.min(product.stock, quantity),
+          selectedVariant: variant,
+        },
+      ];
     });
   }
 
-  function updateQuantity(productId: number, quantity: number): void {
+  function updateQuantity(
+    productId: number,
+    quantity: number,
+    selectedVariant?: string | null
+  ): void {
     if (quantity <= 0) {
-      removeFromCart(productId);
+      removeFromCart(productId, selectedVariant);
       return;
     }
     setItems((prev) =>
       prev.map((item) =>
-        item.product.id === productId
+        sameLineItem(item, productId, selectedVariant)
           ? { ...item, quantity: Math.min(item.product.stock, quantity) }
           : item
       )
     );
   }
 
-  function removeFromCart(productId: number): void {
-    setItems((prev) => prev.filter((item) => item.product.id !== productId));
+  function removeFromCart(
+    productId: number,
+    selectedVariant?: string | null
+  ): void {
+    setItems((prev) =>
+      prev.filter((item) => !sameLineItem(item, productId, selectedVariant))
+    );
   }
 
   function clearCart(): void {

@@ -14,14 +14,17 @@ import { Sidebar } from "./components/Sidebar";
 import { SupportChatWidget } from "./components/SupportChatWidget";
 import { useAuth } from "./context/AuthContext";
 import { useCart } from "./context/CartContext";
+import { useWishlist } from "./context/WishlistContext";
 import { AdminLoginPage } from "./pages/AdminLoginPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { UserLoginPage } from "./pages/UserLoginPage";
+import { WishlistPage } from "./pages/WishlistPage";
 import type { AdminSection, Category, Product, StoreSettings } from "./types";
 
 export default function App() {
   const { user, loading: authLoading } = useAuth();
   const { addToCart } = useCart();
+  const { savedIds, toggleWishlist } = useWishlist();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -103,9 +106,42 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [loadProducts]);
 
-  function handleAddToCart(product: Product, quantity = 1): void {
-    addToCart(product, quantity);
+  function handleAddToCart(
+    product: Product,
+    quantity = 1,
+    selectedVariant?: string | null
+  ): void {
+    let defaultVariant = selectedVariant ?? null;
+    if (defaultVariant === null && product.variants) {
+      try {
+        const parsed = JSON.parse(product.variants) as string[];
+        if (Array.isArray(parsed) && parsed[0]) {
+          defaultVariant = parsed[0];
+        }
+      } catch {
+        // ignore invalid variants
+      }
+    }
+    addToCart(product, quantity, defaultVariant);
     showToast(`${product.name} added to cart.`);
+  }
+
+  async function handleToggleWishlist(product: Product): Promise<void> {
+    if (!user) {
+      showToast("Please sign in to save items to your wishlist.");
+      navigate("/login", { state: { from: location.pathname } });
+      return;
+    }
+    try {
+      const saved = await toggleWishlist(product.id);
+      showToast(
+        saved
+          ? `${product.name} added to wishlist.`
+          : `${product.name} removed from wishlist.`
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not update wishlist");
+    }
   }
 
   function handleProceedToCheckout(): void {
@@ -176,8 +212,9 @@ export default function App() {
             <button
               key={cat.id}
               type="button"
-              className={`pill ${selectedCategory === cat.slug ? "active" : ""
-                }`}
+              className={`pill ${
+                selectedCategory === cat.slug ? "active" : ""
+              }`}
               onClick={() => setSelectedCategory(cat.slug)}
             >
               {cat.name}
@@ -211,6 +248,8 @@ export default function App() {
             <ProductCard
               key={product.id}
               product={product}
+              isWishlisted={savedIds.has(product.id)}
+              onToggleWishlist={(p) => void handleToggleWishlist(p)}
               onSelect={setSelectedProduct}
               onAddToCart={(p) => handleAddToCart(p, 1)}
             />
@@ -286,7 +325,32 @@ export default function App() {
                   ) : user ? (
                     <OrdersView />
                   ) : (
-                    <Navigate to="/login" state={{ from: "/orders" }} replace />
+                    <Navigate
+                      to="/login"
+                      state={{ from: "/orders" }}
+                      replace
+                    />
+                  )
+                }
+              />
+
+              <Route
+                path="/wishlist"
+                element={
+                  authLoading ? (
+                    <div className="panel-message">Checking session...</div>
+                  ) : user ? (
+                    <WishlistPage
+                      onSelectProduct={setSelectedProduct}
+                      onAddToCart={(p) => handleAddToCart(p, 1)}
+                      onToggleWishlist={(p) => void handleToggleWishlist(p)}
+                    />
+                  ) : (
+                    <Navigate
+                      to="/login"
+                      state={{ from: "/wishlist" }}
+                      replace
+                    />
                   )
                 }
               />
@@ -299,7 +363,11 @@ export default function App() {
                   ) : user ? (
                     <ProfilePage onNotify={showToast} />
                   ) : (
-                    <Navigate to="/login" state={{ from: "/profile" }} replace />
+                    <Navigate
+                      to="/login"
+                      state={{ from: "/profile" }}
+                      replace
+                    />
                   )
                 }
               />
@@ -334,9 +402,12 @@ export default function App() {
           <footer className="site-footer">
             <div className="container footer-inner">
               <span className="muted small">
-                {storeName} · all rights reserved &copy; {new Date().getFullYear()}
+                {storeName} · TypeScript + Node.js + MySQL
               </span>
-
+              <div className="footer-links">
+                <Link to="/login">Customer Login</Link>
+                <Link to="/admin/login">Admin Login</Link>
+              </div>
             </div>
           </footer>
         </div>
@@ -345,8 +416,11 @@ export default function App() {
       {selectedProduct && (
         <ProductModal
           product={selectedProduct}
+          isWishlisted={savedIds.has(selectedProduct.id)}
+          onToggleWishlist={(p) => void handleToggleWishlist(p)}
           onClose={() => setSelectedProduct(null)}
           onAddToCart={handleAddToCart}
+          onReviewChanged={() => void loadProducts()}
         />
       )}
 

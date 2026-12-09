@@ -1,21 +1,26 @@
 import {
   BarChart3,
   FolderTree,
+  Heart,
   LayoutGrid,
   LogIn,
+  Mail,
   MessageSquare,
   Package,
   Settings,
   ShieldCheck,
   ShoppingCart,
+  Star,
   Store,
   Tag,
+  TicketPercent,
   UserCog,
   Users,
   X,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { useWishlist } from "../context/WishlistContext";
 import type { AdminSection, Category } from "../types";
 
 interface SidebarProps {
@@ -34,14 +39,17 @@ const ADMIN_LINKS: Array<{
   label: string;
   icon: typeof BarChart3;
 }> = [
-    { id: "overview", label: "Overview", icon: BarChart3 },
-    { id: "products", label: "Products", icon: Package },
-    { id: "categories", label: "Categories", icon: FolderTree },
-    { id: "orders", label: "Orders", icon: ShoppingCart },
-    { id: "users", label: "Users", icon: Users },
-    { id: "support", label: "Live Chat", icon: MessageSquare },
-    { id: "settings", label: "Settings", icon: Settings },
-  ];
+  { id: "overview", label: "Overview", icon: BarChart3 },
+  { id: "products", label: "Products", icon: Package },
+  { id: "categories", label: "Categories", icon: FolderTree },
+  { id: "orders", label: "Orders", icon: ShoppingCart },
+  { id: "coupons", label: "Coupons", icon: TicketPercent },
+  { id: "reviews", label: "Reviews", icon: Star },
+  { id: "users", label: "Users", icon: Users },
+  { id: "support", label: "Live Chat", icon: MessageSquare },
+  { id: "emails", label: "Email Logs", icon: Mail },
+  { id: "settings", label: "Settings", icon: Settings },
+];
 
 export function Sidebar({
   open,
@@ -54,11 +62,13 @@ export function Sidebar({
   onSelectAdminSection,
 }: SidebarProps) {
   const { user } = useAuth();
+  const { count: wishlistCount } = useWishlist();
   const location = useLocation();
   const navigate = useNavigate();
 
   const isStore = location.pathname === "/";
   const isOrders = location.pathname === "/orders";
+  const isWishlist = location.pathname === "/wishlist";
   const isProfile = location.pathname === "/profile";
   const isAdmin = location.pathname === "/admin";
 
@@ -89,8 +99,9 @@ export function Sidebar({
       )}
 
       <aside
-        className={`sidebar ${open ? "sidebar-open" : ""} ${collapsed ? "sidebar-collapsed" : ""
-          }`}
+        className={`sidebar ${open ? "sidebar-open" : ""} ${
+          collapsed ? "sidebar-collapsed" : ""
+        }`}
         aria-label="Sidebar navigation"
       >
         <div className="sidebar-mobile-head">
@@ -114,7 +125,7 @@ export function Sidebar({
               onClick={onCloseMobile}
             >
               <Store size={17} />
-              <span>Home</span>
+              <span>Storefront</span>
             </Link>
 
             {user && (
@@ -126,6 +137,18 @@ export function Sidebar({
                 >
                   <Package size={17} />
                   <span>My Orders</span>
+                </Link>
+
+                <Link
+                  to="/wishlist"
+                  className={`sidebar-link ${isWishlist ? "active" : ""}`}
+                  onClick={onCloseMobile}
+                >
+                  <Heart size={17} />
+                  <span className="sidebar-link-label">Wishlist</span>
+                  {wishlistCount > 0 && (
+                    <span className="sidebar-count">{wishlistCount}</span>
+                  )}
                 </Link>
 
                 <Link
@@ -155,8 +178,9 @@ export function Sidebar({
             <span className="sidebar-title">Categories</span>
             <button
               type="button"
-              className={`sidebar-link ${isStore && selectedCategory === "all" ? "active" : ""
-                }`}
+              className={`sidebar-link ${
+                isStore && selectedCategory === "all" ? "active" : ""
+              }`}
               onClick={() => handleCategoryClick("all")}
             >
               <LayoutGrid size={17} />
@@ -167,8 +191,9 @@ export function Sidebar({
               <button
                 key={cat.id}
                 type="button"
-                className={`sidebar-link ${isStore && selectedCategory === cat.slug ? "active" : ""
-                  }`}
+                className={`sidebar-link ${
+                  isStore && selectedCategory === cat.slug ? "active" : ""
+                }`}
                 onClick={() => handleCategoryClick(cat.slug)}
               >
                 <Tag size={16} />
@@ -187,8 +212,9 @@ export function Sidebar({
                   <button
                     key={item.id}
                     type="button"
-                    className={`sidebar-link ${isAdmin && adminSection === item.id ? "active" : ""
-                      }`}
+                    className={`sidebar-link ${
+                      isAdmin && adminSection === item.id ? "active" : ""
+                    }`}
                     onClick={() => handleAdminClick(item.id)}
                   >
                     <Icon size={16} />
@@ -204,8 +230,9 @@ export function Sidebar({
               <span className="sidebar-title">Portals</span>
               <Link
                 to="/login"
-                className={`sidebar-link ${location.pathname === "/login" ? "active" : ""
-                  }`}
+                className={`sidebar-link ${
+                  location.pathname === "/login" ? "active" : ""
+                }`}
                 onClick={onCloseMobile}
               >
                 <LogIn size={16} />
@@ -213,8 +240,9 @@ export function Sidebar({
               </Link>
               <Link
                 to="/admin/login"
-                className={`sidebar-link ${location.pathname === "/admin/login" ? "active" : ""
-                  }`}
+                className={`sidebar-link ${
+                  location.pathname === "/admin/login" ? "active" : ""
+                }`}
                 onClick={onCloseMobile}
               >
                 <ShieldCheck size={16} />

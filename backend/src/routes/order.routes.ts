@@ -1,9 +1,21 @@
 import { Router, type Response } from "express";
+import PDFDocument from "pdfkit";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { pool } from "../config/db.js";
 import { authenticate, requireAdmin } from "../middleware/auth.js";
 import { asyncHandler, HttpError } from "../middleware/errorHandler.js";
-import type { AuthRequest, OrderStatus, PaymentMethod } from "../types/index.js";
+import { sendNotificationEmail } from "../services/mailer.js";
+import {
+  calculateShippingFee,
+  validateCouponForSubtotal,
+  type SettingShippingRow,
+} from "../services/pricing.js";
+import type {
+  AuthRequest,
+  OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
+} from "../types/index.js";
 
 interface ProductStockRow extends RowDataPacket {
   id: number;
@@ -12,23 +24,22 @@ interface ProductStockRow extends RowDataPacket {
   stock: number;
 }
 
-interface StoreCheckoutSettingRow extends RowDataPacket {
-  shipping_fee: number;
-  free_shipping_above: number;
-  maintenance_mode: number;
-}
-
 interface OrderRow extends RowDataPacket {
   id: number;
   user_id: number;
   customer_name?: string;
   customer_email?: string;
   total_amount: number;
+  discount_amount: number;
+  shipping_fee: number;
+  coupon_code: string | null;
   status: OrderStatus;
   shipping_name: string;
   shipping_phone: string;
   shipping_address: string;
   payment_method: PaymentMethod;
+  payment_status: PaymentStatus;
+  payment_reference: string | null;
   created_at: string;
 }
 
@@ -37,6 +48,7 @@ interface OrderItemRow extends RowDataPacket {
   order_id: number;
   product_id: number | null;
   product_name: string;
+  selected_variant: string | null;
   unit_price: number;
   quantity: number;
 }
@@ -63,7 +75,7 @@ async function attachItems(orders: OrderRow[]) {
   const placeholders = orderIds.map(() => "?").join(",");
 
   const [items] = await pool.query<OrderItemRow[]>(
-    `SELECT id, order_id, product_id, product_name, unit_price, quantity
+    `SELECT id, order_id, product_id, product_name, selected_variant, unit_price, quantity
      FROM order_items
      WHERE order_id IN (${placeholders})`,
     orderIds
@@ -96,7 +108,7 @@ router.post(
       throw new HttpError(401, "Authentication required");
     }
 
-    const [settingRows] = await pool.query<StoreCheckoutSettingRow[]>(
+    const [settingRows] = await pool.query<SettingShippingRow[]>(
       "SELECT shipping_fee, free_shipping_above, maintenance_mode FROM store_settings WHERE id = 1"
     );
     const settings = settingRows[0];
@@ -113,12 +125,20 @@ router.post(
       shipping_phone,
       shipping_address,
       payment_method,
+      couponCode,
+      paymentReference,
     } = req.body as {
-      items?: Array<{ productId: number; quantity: number }>;
+      items?: Array<{
+        productId: number;
+        quantity: number;
+        selectedVariant?: string | null;
+      }>;
       shipping_name?: string;
       shipping_phone?: string;
       shipping_address?: string;
       payment_method?: PaymentMethod;
+      couponCode?: string;
+      paymentReference?: string;
     };
 
     const shipName = shipping_name?.trim() ?? "";
@@ -137,10 +157,18 @@ router.post(
       throw new HttpError(400, "Shipping name, phone, and address are required");
     }
 
-    const normalizedItems = new Map<number, number>();
+    const normalizedEntries: Array<{
+      productId: number;
+      quantity: number;
+      selectedVariant: string | null;
+    }> = [];
+    const totalQtyByProduct = new Map<number, number>();
+
     for (const entry of items) {
       const productId = Number(entry.productId);
       const qty = Number(entry.quantity);
+      const variant = entry.selectedVariant?.trim() || null;
+
       if (
         !Number.isInteger(productId) ||
         productId <= 0 ||
@@ -149,17 +177,26 @@ router.post(
       ) {
         throw new HttpError(400, "Invalid cart item productId or quantity");
       }
-      normalizedItems.set(
+
+      normalizedEntries.push({
         productId,
-        (normalizedItems.get(productId) ?? 0) + qty
+        quantity: qty,
+        selectedVariant: variant,
+      });
+      totalQtyByProduct.set(
+        productId,
+        (totalQtyByProduct.get(productId) ?? 0) + qty
       );
     }
 
     const conn = await pool.getConnection();
+    let createdOrderId = 0;
+    let finalTotal = 0;
+
     try {
       await conn.beginTransaction();
 
-      const productIds = Array.from(normalizedItems.keys());
+      const productIds = Array.from(totalQtyByProduct.keys());
       const placeholders = productIds.map(() => "?").join(",");
       const [products] = await conn.query<ProductStockRow[]>(
         `SELECT id, name, price, stock
@@ -170,62 +207,98 @@ router.post(
       );
 
       const productMap = new Map(products.map((p) => [p.id, p]));
-      let subtotal = 0;
-      const lineItems: Array<{
-        productId: number;
-        name: string;
-        price: number;
-        quantity: number;
-      }> = [];
 
-      for (const [productId, quantity] of normalizedItems.entries()) {
+      for (const [productId, requiredQty] of totalQtyByProduct.entries()) {
         const product = productMap.get(productId);
         if (!product) {
           throw new HttpError(404, `Product #${productId} no longer exists`);
         }
-        if (product.stock < quantity) {
+        if (product.stock < requiredQty) {
           throw new HttpError(
             400,
             `Insufficient stock for "${product.name}" (available: ${product.stock})`
           );
         }
+      }
 
-        subtotal += Number(product.price) * quantity;
+      let subtotal = 0;
+      const lineItems: Array<{
+        productId: number;
+        name: string;
+        variant: string | null;
+        price: number;
+        quantity: number;
+      }> = [];
+
+      for (const entry of normalizedEntries) {
+        const product = productMap.get(entry.productId);
+        if (!product) continue;
+        subtotal += Number(product.price) * entry.quantity;
         lineItems.push({
           productId: product.id,
           name: product.name,
+          variant: entry.selectedVariant,
           price: Number(product.price),
-          quantity,
+          quantity: entry.quantity,
         });
       }
 
-      const shippingFee =
-        settings && subtotal < Number(settings.free_shipping_above)
-          ? Number(settings.shipping_fee)
-          : 0;
-      const totalAmount = subtotal + shippingFee;
+      let discountAmount = 0;
+      let appliedCouponCode: string | null = null;
+      if (couponCode?.trim()) {
+        const validated = await validateCouponForSubtotal(
+          couponCode,
+          subtotal,
+          conn
+        );
+        discountAmount = validated.discountAmount;
+        appliedCouponCode = validated.coupon.code;
+        await conn.query(
+          "UPDATE coupons SET used_count = used_count + 1 WHERE id = ?",
+          [validated.coupon.id]
+        );
+      }
+
+      const discountedSubtotal = Math.max(0, subtotal - discountAmount);
+      const shippingFee = calculateShippingFee(discountedSubtotal, settings);
+      finalTotal = Number((discountedSubtotal + shippingFee).toFixed(2));
+
+      const paymentStatus: PaymentStatus =
+        payment !== "cod" && paymentReference?.trim() ? "paid" : "unpaid";
 
       const [orderResult] = await conn.query<ResultSetHeader>(
         `INSERT INTO orders
-          (user_id, total_amount, status, shipping_name, shipping_phone, shipping_address, payment_method)
-         VALUES (?, ?, 'pending', ?, ?, ?, ?)`,
+          (user_id, total_amount, discount_amount, shipping_fee, coupon_code, status, shipping_name, shipping_phone, shipping_address, payment_method, payment_status, payment_reference)
+         VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)`,
         [
           userId,
-          Number(totalAmount.toFixed(2)),
+          finalTotal,
+          discountAmount,
+          shippingFee,
+          appliedCouponCode,
           shipName,
           shipPhone,
           shipAddress,
           payment,
+          paymentStatus,
+          paymentReference?.trim() || null,
         ]
       );
 
-      const orderId = orderResult.insertId;
+      createdOrderId = orderResult.insertId;
 
       for (const line of lineItems) {
         await conn.query(
-          `INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity)
-           VALUES (?, ?, ?, ?, ?)`,
-          [orderId, line.productId, line.name, line.price, line.quantity]
+          `INSERT INTO order_items (order_id, product_id, product_name, selected_variant, unit_price, quantity)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [
+            createdOrderId,
+            line.productId,
+            line.name,
+            line.variant,
+            line.price,
+            line.quantity,
+          ]
         );
 
         await conn.query(
@@ -235,19 +308,28 @@ router.post(
       }
 
       await conn.commit();
-
-      const [createdRows] = await pool.query<OrderRow[]>(
-        "SELECT * FROM orders WHERE id = ?",
-        [orderId]
-      );
-      const [createdOrder] = await attachItems(createdRows);
-      res.status(201).json({ order: createdOrder });
     } catch (err) {
       await conn.rollback();
       throw err;
     } finally {
       conn.release();
     }
+
+    const [createdRows] = await pool.query<OrderRow[]>(
+      "SELECT * FROM orders WHERE id = ?",
+      [createdOrderId]
+    );
+    const [createdOrder] = await attachItems(createdRows);
+
+    if (req.user?.email) {
+      void sendNotificationEmail({
+        to: req.user.email,
+        subject: `Order Confirmed #${createdOrderId}`,
+        text: `Hi ${shipName},\n\nThank you for your order #${createdOrderId}!\nTotal Amount: INR ${finalTotal}\nPayment Method: ${payment.toUpperCase()}\n\nWe will notify you once your order ships.\n`,
+      });
+    }
+
+    res.status(201).json({ order: createdOrder });
   })
 );
 
@@ -267,6 +349,210 @@ router.get(
 
     const enriched = await attachItems(orders);
     res.json({ orders: enriched });
+  })
+);
+
+router.post(
+  "/:id/cancel",
+  authenticate,
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const userId = req.user?.userId;
+    if (!userId) throw new HttpError(401, "Authentication required");
+
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      throw new HttpError(400, "Invalid order id");
+    }
+
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+
+      const [rows] = await conn.query<OrderRow[]>(
+        "SELECT * FROM orders WHERE id = ? FOR UPDATE",
+        [id]
+      );
+      const order = rows[0];
+      if (!order) {
+        throw new HttpError(404, "Order not found");
+      }
+
+      if (order.user_id !== userId && req.user?.role !== "admin") {
+        throw new HttpError(403, "You can only cancel your own orders");
+      }
+
+      if (order.status !== "pending") {
+        throw new HttpError(
+          400,
+          "Only pending orders can be cancelled before processing"
+        );
+      }
+
+      const [items] = await conn.query<OrderItemRow[]>(
+        "SELECT product_id, quantity FROM order_items WHERE order_id = ?",
+        [id]
+      );
+      for (const item of items) {
+        if (item.product_id) {
+          await conn.query(
+            "UPDATE products SET stock = stock + ? WHERE id = ?",
+            [item.quantity, item.product_id]
+          );
+        }
+      }
+
+      const nextPayStatus: PaymentStatus =
+        order.payment_status === "paid" ? "refunded" : order.payment_status;
+
+      await conn.query(
+        "UPDATE orders SET status = 'cancelled', payment_status = ? WHERE id = ?",
+        [nextPayStatus, id]
+      );
+
+      await conn.commit();
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+
+    const [updatedRows] = await pool.query<OrderRow[]>(
+      "SELECT * FROM orders WHERE id = ?",
+      [id]
+    );
+    const [updatedOrder] = await attachItems(updatedRows);
+
+    if (req.user?.email) {
+      void sendNotificationEmail({
+        to: req.user.email,
+        subject: `Order #${id} Cancelled`,
+        text: `Hi ${req.user.name},\n\nYour order #${id} has been cancelled as requested.\n`,
+      });
+    }
+
+    res.json({ order: updatedOrder });
+  })
+);
+
+router.get(
+  "/:id/invoice",
+  authenticate,
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      throw new HttpError(400, "Invalid order id");
+    }
+
+    const [rows] = await pool.query<OrderRow[]>(
+      `SELECT o.*, u.name AS customer_name, u.email AS customer_email
+       FROM orders o
+       JOIN users u ON o.user_id = u.id
+       WHERE o.id = ?`,
+      [id]
+    );
+    const orderRow = rows[0];
+    if (!orderRow) {
+      throw new HttpError(404, "Order not found");
+    }
+
+    if (
+      orderRow.user_id !== req.user?.userId &&
+      req.user?.role !== "admin"
+    ) {
+      throw new HttpError(403, "Not authorized to access this invoice");
+    }
+
+    const [order] = await attachItems([orderRow]);
+    if (!order) {
+      throw new HttpError(404, "Order not found");
+    }
+
+    const [settingRows] = await pool.query<RowDataPacket[]>(
+      "SELECT store_name FROM store_settings WHERE id = 1"
+    );
+    const storeName =
+      typeof settingRows[0]?.store_name === "string"
+        ? settingRows[0].store_name
+        : "Ecomme";
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="invoice-order-${order.id}.pdf"`
+    );
+
+    const doc = new PDFDocument({ margin: 48 });
+    doc.pipe(res);
+
+    doc.fontSize(20).text(`${storeName} — Tax Invoice`);
+    doc.moveDown(0.5);
+    doc
+      .fontSize(10)
+      .fillColor("#475569")
+      .text(`Invoice #: INV-${String(order.id).padStart(5, "0")}`)
+      .text(`Order Date: ${new Date(order.created_at).toLocaleString("en-IN")}`)
+      .text(`Order Status: ${order.status.toUpperCase()}`)
+      .text(
+        `Payment: ${order.payment_method.toUpperCase()} (${order.payment_status.toUpperCase()})`
+      );
+
+    doc.moveDown(1);
+    doc.fillColor("#0f172a").fontSize(12).text("Billed & Shipped To:");
+    doc
+      .fontSize(10)
+      .fillColor("#334155")
+      .text(order.shipping_name)
+      .text(`Phone: ${order.shipping_phone}`)
+      .text(`Address: ${order.shipping_address}`);
+
+    doc.moveDown(1.2);
+    doc.fillColor("#0f172a").fontSize(12).text("Order Items:");
+    doc.moveDown(0.4);
+
+    let itemsSubtotal = 0;
+    for (const item of order.items) {
+      const lineTotal = Number(item.unit_price) * item.quantity;
+      itemsSubtotal += lineTotal;
+      const variantLabel = item.selected_variant
+        ? ` (${item.selected_variant})`
+        : "";
+      doc
+        .fontSize(10)
+        .fillColor("#1e293b")
+        .text(
+          `${item.product_name}${variantLabel}  × ${item.quantity}  @ INR ${Number(
+            item.unit_price
+          ).toFixed(2)}  =  INR ${lineTotal.toFixed(2)}`
+        );
+    }
+
+    doc.moveDown(1);
+    doc
+      .fontSize(10)
+      .fillColor("#334155")
+      .text(`Items Subtotal: INR ${itemsSubtotal.toFixed(2)}`);
+    if (Number(order.discount_amount) > 0) {
+      doc.text(
+        `Discount (${order.coupon_code ?? "COUPON"}): -INR ${Number(
+          order.discount_amount
+        ).toFixed(2)}`
+      );
+    }
+    doc.text(`Shipping Fee: INR ${Number(order.shipping_fee).toFixed(2)}`);
+    doc.moveDown(0.3);
+    doc
+      .fontSize(13)
+      .fillColor("#0f172a")
+      .text(`Grand Total: INR ${Number(order.total_amount).toFixed(2)}`);
+
+    doc.moveDown(2);
+    doc
+      .fontSize(9)
+      .fillColor("#64748b")
+      .text("Thank you for shopping with us!", { align: "center" });
+
+    doc.end();
   })
 );
 
@@ -307,7 +593,7 @@ router.patch(
       await conn.beginTransaction();
 
       const [existingRows] = await conn.query<OrderRow[]>(
-        "SELECT id, status FROM orders WHERE id = ? FOR UPDATE",
+        "SELECT id, status, payment_status FROM orders WHERE id = ? FOR UPDATE",
         [id]
       );
       const existing = existingRows[0];
@@ -352,10 +638,15 @@ router.patch(
           }
         }
 
-        await conn.query("UPDATE orders SET status = ? WHERE id = ?", [
-          status,
-          id,
-        ]);
+        const nextPayStatus: PaymentStatus =
+          status === "delivered" && existing.payment_status === "unpaid"
+            ? "paid"
+            : existing.payment_status;
+
+        await conn.query(
+          "UPDATE orders SET status = ?, payment_status = ? WHERE id = ?",
+          [status, nextPayStatus, id]
+        );
       }
 
       await conn.commit();
@@ -374,6 +665,15 @@ router.patch(
       [id]
     );
     const [order] = await attachItems(rows);
+
+    if (order?.customer_email) {
+      void sendNotificationEmail({
+        to: order.customer_email,
+        subject: `Order #${order.id} Status Updated: ${status.toUpperCase()}`,
+        text: `Hi ${order.customer_name ?? order.shipping_name},\n\nYour order #${order.id} is now "${status}".\n`,
+      });
+    }
+
     res.json({ order });
   })
 );

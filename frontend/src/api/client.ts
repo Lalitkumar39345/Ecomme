@@ -1,12 +1,18 @@
 import type {
   AdminOverview,
+  AdminReview,
   AdminUser,
   Category,
+  Coupon,
+  DiscountType,
+  EmailLog,
   Order,
   OrderStatus,
+  PaymentIntentResponse,
   PaymentMethod,
   Product,
   ProductInput,
+  ProductReview,
   ProfileUpdateInput,
   StoreSettings,
   SupportChat,
@@ -42,7 +48,8 @@ export function setGuestSupportToken(token: string): void {
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  if (!headers.has("Content-Type") && init.body) {
+  const isFormData = init.body instanceof FormData;
+  if (!headers.has("Content-Type") && init.body && !isFormData) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -69,6 +76,30 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   return data as T;
+}
+
+async function downloadFile(path: string, filename: string): Promise<void> {
+  const headers = new Headers();
+  const token = getStoredToken();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const res = await fetch(`/api${path}`, { headers });
+  if (!res.ok) {
+    const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(errBody.error ?? `Download failed (${res.status})`);
+  }
+
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 export const api = {
@@ -132,6 +163,14 @@ export const api = {
         `/products${query ? `?${query}` : ""}`
       );
     },
+    uploadImage: (file: File) => {
+      const formData = new FormData();
+      formData.append("image", file);
+      return request<{ imageUrl: string }>("/products/upload", {
+        method: "POST",
+        body: formData,
+      });
+    },
     create: (payload: ProductInput) =>
       request<{ product: Product }>("/products", {
         method: "POST",
@@ -146,21 +185,123 @@ export const api = {
       request<{ deleted: boolean; id: number }>(`/products/${id}`, {
         method: "DELETE",
       }),
+    reviews: (productId: number) =>
+      request<{ reviews: ProductReview[] }>(`/products/${productId}/reviews`),
+    addReview: (productId: number, payload: { rating: number; comment: string }) =>
+      request<{ reviews: ProductReview[] }>(`/products/${productId}/reviews`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    deleteReview: (reviewId: number) =>
+      request<{ deleted: boolean; id: number }>(
+        `/products/reviews/${reviewId}`,
+        { method: "DELETE" }
+      ),
+  },
+
+  wishlist: {
+    list: () =>
+      request<{ productIds: number[]; products: Product[] }>("/wishlist"),
+    toggle: (productId: number) =>
+      request<{ productId: number; saved: boolean }>(
+        `/wishlist/${productId}/toggle`,
+        { method: "POST" }
+      ),
+    remove: (productId: number) =>
+      request<{ deleted: boolean; productId: number }>(
+        `/wishlist/${productId}`,
+        { method: "DELETE" }
+      ),
+  },
+
+  coupons: {
+    validate: (code: string, subtotal: number) =>
+      request<{
+        valid: boolean;
+        discountAmount: number;
+        coupon: {
+          id: number;
+          code: string;
+          discount_type: DiscountType;
+          discount_value: number;
+        };
+      }>("/coupons/validate", {
+        method: "POST",
+        body: JSON.stringify({ code, subtotal }),
+      }),
+    list: () => request<{ coupons: Coupon[] }>("/coupons"),
+    create: (payload: {
+      code: string;
+      discount_type: DiscountType;
+      discount_value: number;
+      min_order_amount?: number;
+      max_discount?: number | null;
+      usage_limit?: number | null;
+      expires_at?: string | null;
+    }) =>
+      request<{ coupon: Coupon }>("/coupons", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    toggle: (id: number, is_active: boolean) =>
+      request<{ coupon: Coupon }>(`/coupons/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_active }),
+      }),
+    remove: (id: number) =>
+      request<{ deleted: boolean; id: number }>(`/coupons/${id}`, {
+        method: "DELETE",
+      }),
+  },
+
+  payments: {
+    createIntent: (payload: {
+      items: Array<{ productId: number; quantity: number }>;
+      couponCode?: string;
+    }) =>
+      request<PaymentIntentResponse>("/payments/create-intent", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    verify: (payload: {
+      mode: "razorpay" | "sandbox";
+      gatewayOrderId: string;
+      paymentId: string;
+      signature: string;
+      amountPaise?: number;
+    }) =>
+      request<{ verified: boolean; paymentReference: string }>(
+        "/payments/verify",
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }
+      ),
   },
 
   orders: {
     create: (payload: {
-      items: Array<{ productId: number; quantity: number }>;
+      items: Array<{
+        productId: number;
+        quantity: number;
+        selectedVariant?: string | null;
+      }>;
       shipping_name: string;
       shipping_phone: string;
       shipping_address: string;
       payment_method: PaymentMethod;
+      couponCode?: string;
+      paymentReference?: string;
     }) =>
       request<{ order: Order }>("/orders", {
         method: "POST",
         body: JSON.stringify(payload),
       }),
     myOrders: () => request<{ orders: Order[] }>("/orders/my"),
+    cancel: (id: number) =>
+      request<{ order: Order }>(`/orders/${id}/cancel`, { method: "POST" }),
+    downloadInvoice: (id: number) =>
+      downloadFile(`/orders/${id}/invoice`, `invoice-order-${id}.pdf`),
     allOrders: () => request<{ orders: Order[] }>("/orders"),
     updateStatus: (id: number, status: OrderStatus) =>
       request<{ order: Order }>(`/orders/${id}/status`, {
@@ -185,6 +326,12 @@ export const api = {
       request<{ deleted: boolean; id: number }>(`/admin/users/${id}`, {
         method: "DELETE",
       }),
+    reviews: () => request<{ reviews: AdminReview[] }>("/admin/reviews"),
+    emailLogs: () => request<{ logs: EmailLog[] }>("/admin/email-logs"),
+    exportOrdersCsv: () =>
+      downloadFile("/admin/export/orders.csv", "orders-export.csv"),
+    exportProductsCsv: () =>
+      downloadFile("/admin/export/products.csv", "inventory-export.csv"),
     getSettings: () => request<{ settings: StoreSettings }>("/admin/settings"),
     updateSettings: (payload: {
       store_name: string;

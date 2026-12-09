@@ -4,6 +4,7 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { pool } from "../config/db.js";
 import { authenticate, signToken } from "../middleware/auth.js";
 import { asyncHandler, HttpError } from "../middleware/errorHandler.js";
+import { sendNotificationEmail } from "../services/mailer.js";
 import type { AuthRequest, UserRole } from "../types/index.js";
 
 interface UserRow extends RowDataPacket {
@@ -95,6 +96,12 @@ router.post(
       name: created.name,
       email: created.email,
       role: created.role,
+    });
+
+    void sendNotificationEmail({
+      to: created.email,
+      subject: "Welcome to Ecomme!",
+      text: `Hi ${created.name},\n\nYour customer account has been created successfully. Enjoy shopping!\n`,
     });
 
     res.status(201).json({ token, user: toSafeUser(created) });

@@ -1,19 +1,27 @@
 import {
   AlertTriangle,
   BarChart3,
+  Download,
   FolderTree,
+  Mail,
   MessageSquare,
   Package,
   Pencil,
   Plus,
   Settings,
   ShoppingCart,
+  Star,
+  TicketPercent,
   Trash2,
+  Upload,
   Users,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { AdminCouponsTab } from "./AdminCouponsTab";
+import { AdminEmailsTab } from "./AdminEmailsTab";
+import { AdminReviewsTab } from "./AdminReviewsTab";
 import { AdminSupportTab } from "./AdminSupportTab";
 import type {
   AdminOverview,
@@ -95,6 +103,9 @@ export function AdminPanel({
   const [imageUrl, setImageUrl] = useState(
     IMAGE_PRESETS[0] ?? "/images/headphones.svg"
   );
+  const [galleryInput, setGalleryInput] = useState("");
+  const [variantsInput, setVariantsInput] = useState("");
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [featured, setFeatured] = useState(false);
 
   // Category form
@@ -183,6 +194,8 @@ export function AdminPanel({
     setStock("10");
     setCategoryId(categories[0] ? String(categories[0].id) : "");
     setImageUrl(IMAGE_PRESETS[0] ?? "/images/headphones.svg");
+    setGalleryInput("");
+    setVariantsInput("");
     setFeatured(false);
   }
 
@@ -194,12 +207,53 @@ export function AdminPanel({
     setStock(String(product.stock));
     setCategoryId(product.category_id ? String(product.category_id) : "");
     setImageUrl(product.image_url);
+    try {
+      const g = product.gallery_urls
+        ? (JSON.parse(product.gallery_urls) as string[])
+        : [];
+      setGalleryInput(Array.isArray(g) ? g.join(", ") : "");
+    } catch {
+      setGalleryInput("");
+    }
+    try {
+      const v = product.variants
+        ? (JSON.parse(product.variants) as string[])
+        : [];
+      setVariantsInput(Array.isArray(v) ? v.join(", ") : "");
+    } catch {
+      setVariantsInput("");
+    }
     setFeatured(product.featured === 1);
     setSubTab("products");
   }
 
+  async function handleImageUpload(e: ChangeEvent<HTMLInputElement>): Promise<void> {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingImage(true);
+    try {
+      const res = await api.products.uploadImage(file);
+      setImageUrl(res.imageUrl);
+      onNotify("Image uploaded to server.");
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Image upload failed");
+    } finally {
+      setUploadingImage(false);
+      e.target.value = "";
+    }
+  }
+
   async function handleSaveProduct(e: FormEvent): Promise<void> {
     e.preventDefault();
+    const gallery_urls = galleryInput
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const variants = variantsInput
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
     const payload = {
       name,
       description,
@@ -207,6 +261,8 @@ export function AdminPanel({
       stock: Number(stock),
       category_id: categoryId ? Number(categoryId) : null,
       image_url: imageUrl,
+      gallery_urls,
+      variants,
       featured,
     };
 
@@ -433,6 +489,22 @@ export function AdminPanel({
           </button>
           <button
             type="button"
+            className={subTab === "coupons" ? "active" : ""}
+            onClick={() => setSubTab("coupons")}
+          >
+            <TicketPercent size={15} />
+            <span>Coupons</span>
+          </button>
+          <button
+            type="button"
+            className={subTab === "reviews" ? "active" : ""}
+            onClick={() => setSubTab("reviews")}
+          >
+            <Star size={15} />
+            <span>Reviews</span>
+          </button>
+          <button
+            type="button"
             className={subTab === "support" ? "active" : ""}
             onClick={() => setSubTab("support")}
           >
@@ -441,6 +513,14 @@ export function AdminPanel({
             {supportUnread > 0 && (
               <span className="cart-badge">{supportUnread}</span>
             )}
+          </button>
+          <button
+            type="button"
+            className={subTab === "emails" ? "active" : ""}
+            onClick={() => setSubTab("emails")}
+          >
+            <Mail size={15} />
+            <span>Email Logs</span>
           </button>
           <button
             type="button"
@@ -500,6 +580,101 @@ export function AdminPanel({
                 {overview.stats.activeUsers} active ·{" "}
                 {overview.stats.adminCount} admin
               </span>
+            </div>
+          </div>
+
+          <div className="overview-panels">
+            <div className="card">
+              <div className="table-head-row">
+                <h3>7-Day Sales Revenue</h3>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-xs"
+                  onClick={() => void api.admin.exportOrdersCsv()}
+                >
+                  <Download size={14} />
+                  <span>Orders CSV</span>
+                </button>
+              </div>
+              {overview.dailySales.length === 0 ? (
+                <p className="muted small">
+                  Sales chart will appear once orders are placed.
+                </p>
+              ) : (
+                <div className="bar-chart">
+                  {overview.dailySales.map((d) => {
+                    const maxRev = Math.max(
+                      1,
+                      ...overview.dailySales.map((x) => Number(x.revenue))
+                    );
+                    const pct = Math.max(
+                      8,
+                      Math.round((Number(d.revenue) / maxRev) * 100)
+                    );
+                    return (
+                      <div key={d.day} className="bar-col">
+                        <span className="bar-val">
+                          {formatPrice(d.revenue)}
+                        </span>
+                        <div className="bar-track">
+                          <div
+                            className="bar-fill"
+                            style={{ height: `${pct}%` }}
+                            title={`${d.day}: ${formatPrice(d.revenue)} (${d.orders} orders)`}
+                          />
+                        </div>
+                        <span className="bar-label">{d.day.slice(5)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="card">
+              <div className="table-head-row">
+                <h3>Revenue by Category</h3>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-xs"
+                  onClick={() => void api.admin.exportProductsCsv()}
+                >
+                  <Download size={14} />
+                  <span>Inventory CSV</span>
+                </button>
+              </div>
+              {overview.categorySales.length === 0 ? (
+                <p className="muted small">No category sales yet.</p>
+              ) : (
+                <div className="category-bars">
+                  {overview.categorySales.map((c) => {
+                    const maxCat = Math.max(
+                      1,
+                      ...overview.categorySales.map((x) => Number(x.revenue))
+                    );
+                    const pct = Math.max(
+                      6,
+                      Math.round((Number(c.revenue) / maxCat) * 100)
+                    );
+                    return (
+                      <div key={c.categoryName} className="cat-bar-row">
+                        <div className="cat-bar-head">
+                          <span>
+                            {c.categoryName} ({c.units} sold)
+                          </span>
+                          <strong>{formatPrice(c.revenue)}</strong>
+                        </div>
+                        <div className="cat-bar-track">
+                          <div
+                            className="cat-bar-fill"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
@@ -632,14 +807,26 @@ export function AdminPanel({
             </div>
 
             <label className="field">
-              <span>Image URL (or select preset below)</span>
-              <input
-                type="text"
-                required
-                value={imageUrl}
-                onChange={(e) => setImageUrl(e.target.value)}
-                placeholder="/images/headphones.svg or https://..."
-              />
+              <span>Main Image URL or Upload File</span>
+              <div className="upload-row">
+                <input
+                  type="text"
+                  required
+                  value={imageUrl}
+                  onChange={(e) => setImageUrl(e.target.value)}
+                  placeholder="/images/headphones.svg or /uploads/..."
+                />
+                <label className="btn btn-outline btn-sm upload-btn">
+                  <Upload size={14} />
+                  <span>{uploadingImage ? "..." : "Upload"}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={(e) => void handleImageUpload(e)}
+                  />
+                </label>
+              </div>
             </label>
 
             <label className="field">
@@ -650,13 +837,33 @@ export function AdminPanel({
                   if (e.target.value) setImageUrl(e.target.value);
                 }}
               >
-                <option value="">Custom URL</option>
+                <option value="">Custom / Uploaded URL</option>
                 {IMAGE_PRESETS.map((img) => (
                   <option key={img} value={img}>
                     {img.replace("/images/", "")}
                   </option>
                 ))}
               </select>
+            </label>
+
+            <label className="field">
+              <span>Extra Gallery Image URLs (comma-separated)</span>
+              <input
+                type="text"
+                value={galleryInput}
+                onChange={(e) => setGalleryInput(e.target.value)}
+                placeholder="/images/smartwatch.svg, /uploads/side.jpg"
+              />
+            </label>
+
+            <label className="field">
+              <span>Variants / Sizes / Colors (comma-separated)</span>
+              <input
+                type="text"
+                value={variantsInput}
+                onChange={(e) => setVariantsInput(e.target.value)}
+                placeholder="Black, Silver, Blue (or S, M, L)"
+              />
             </label>
 
             <label className="field">
@@ -703,13 +910,23 @@ export function AdminPanel({
           <div className="card table-card">
             <div className="table-head-row">
               <h3>Inventory ({filteredProducts.length})</h3>
-              <input
-                type="search"
-                className="compact-search"
-                placeholder="Filter products..."
-                value={productSearch}
-                onChange={(e) => setProductSearch(e.target.value)}
-              />
+              <div className="row-actions">
+                <input
+                  type="search"
+                  className="compact-search"
+                  placeholder="Filter products..."
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-outline btn-xs"
+                  onClick={() => void api.admin.exportProductsCsv()}
+                >
+                  <Download size={14} />
+                  <span>CSV</span>
+                </button>
+              </div>
             </div>
 
             <div className="table-wrap">
@@ -886,17 +1103,27 @@ export function AdminPanel({
         </div>
       ) : subTab === "orders" ? (
         <div className="orders-grid">
-          <div className="category-pills">
-            {["all", ...ORDER_STATUSES].map((status) => (
-              <button
-                key={status}
-                type="button"
-                className={`pill ${orderStatusFilter === status ? "active" : ""}`}
-                onClick={() => setOrderStatusFilter(status)}
-              >
-                {status === "all" ? `All (${orders.length})` : status}
-              </button>
-            ))}
+          <div className="table-head-row">
+            <div className="category-pills">
+              {["all", ...ORDER_STATUSES].map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  className={`pill ${orderStatusFilter === status ? "active" : ""}`}
+                  onClick={() => setOrderStatusFilter(status)}
+                >
+                  {status === "all" ? `All (${orders.length})` : status}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline btn-xs"
+              onClick={() => void api.admin.exportOrdersCsv()}
+            >
+              <Download size={14} />
+              <span>Export Orders CSV</span>
+            </button>
           </div>
 
           {filteredOrders.length === 0 ? (
@@ -1056,7 +1283,10 @@ export function AdminPanel({
             </table>
           </div>
         </div>
-      ) : subTab === "support" ? null : (
+      ) : subTab === "support" ||
+        subTab === "coupons" ||
+        subTab === "reviews" ||
+        subTab === "emails" ? null : (
         <form
           className="card form-stack settings-form"
           onSubmit={(e) => void handleSaveSettings(e)}
@@ -1302,6 +1532,21 @@ export function AdminPanel({
             </button>
           </div>
         </form>
+      )}
+
+      {!loading && subTab === "coupons" && (
+        <AdminCouponsTab onNotify={onNotify} />
+      )}
+
+      {!loading && subTab === "reviews" && (
+        <AdminReviewsTab
+          onNotify={onNotify}
+          onReviewsChanged={onDataChanged}
+        />
+      )}
+
+      {!loading && subTab === "emails" && (
+        <AdminEmailsTab onNotify={onNotify} />
       )}
 
       {!loading && subTab === "support" && (

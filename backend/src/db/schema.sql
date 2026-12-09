@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS products (
   price DECIMAL(10, 2) NOT NULL,
   stock INT NOT NULL DEFAULT 0,
   image_url VARCHAR(500) NOT NULL,
+  gallery_urls TEXT NULL,
+  variants TEXT NULL,
   featured TINYINT(1) NOT NULL DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -45,11 +47,16 @@ CREATE TABLE IF NOT EXISTS orders (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL,
   total_amount DECIMAL(10, 2) NOT NULL,
+  discount_amount DECIMAL(10, 2) NOT NULL DEFAULT 0,
+  shipping_fee DECIMAL(10, 2) NOT NULL DEFAULT 0,
+  coupon_code VARCHAR(60) NULL,
   status ENUM('pending', 'processing', 'shipped', 'delivered', 'cancelled') NOT NULL DEFAULT 'pending',
   shipping_name VARCHAR(120) NOT NULL,
   shipping_phone VARCHAR(30) NOT NULL,
   shipping_address VARCHAR(500) NOT NULL,
   payment_method ENUM('cod', 'card', 'upi') NOT NULL DEFAULT 'cod',
+  payment_status ENUM('unpaid', 'paid', 'refunded') NOT NULL DEFAULT 'unpaid',
+  payment_reference VARCHAR(191) NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_orders_user
     FOREIGN KEY (user_id) REFERENCES users(id)
@@ -61,6 +68,7 @@ CREATE TABLE IF NOT EXISTS order_items (
   order_id INT NOT NULL,
   product_id INT NULL,
   product_name VARCHAR(180) NOT NULL,
+  selected_variant VARCHAR(100) NULL,
   unit_price DECIMAL(10, 2) NOT NULL,
   quantity INT NOT NULL,
   CONSTRAINT fk_order_items_order
@@ -109,4 +117,57 @@ CREATE TABLE IF NOT EXISTS support_messages (
   CONSTRAINT fk_support_messages_chat
     FOREIGN KEY (chat_id) REFERENCES support_chats(id)
     ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS coupons (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(60) NOT NULL UNIQUE,
+  discount_type ENUM('percent', 'flat') NOT NULL DEFAULT 'percent',
+  discount_value DECIMAL(10, 2) NOT NULL,
+  min_order_amount DECIMAL(10, 2) NOT NULL DEFAULT 0,
+  max_discount DECIMAL(10, 2) NULL,
+  usage_limit INT NULL,
+  used_count INT NOT NULL DEFAULT 0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  expires_at DATETIME NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS wishlists (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  product_id INT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_wishlist_user_product (user_id, product_id),
+  CONSTRAINT fk_wishlists_user
+    FOREIGN KEY (user_id) REFERENCES users(id)
+    ON DELETE CASCADE,
+  CONSTRAINT fk_wishlists_product
+    FOREIGN KEY (product_id) REFERENCES products(id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS product_reviews (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  product_id INT NOT NULL,
+  user_id INT NOT NULL,
+  rating TINYINT NOT NULL,
+  comment TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_review_user_product (product_id, user_id),
+  CONSTRAINT fk_reviews_product
+    FOREIGN KEY (product_id) REFERENCES products(id)
+    ON DELETE CASCADE,
+  CONSTRAINT fk_reviews_user
+    FOREIGN KEY (user_id) REFERENCES users(id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS email_logs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  recipient_email VARCHAR(191) NOT NULL,
+  subject VARCHAR(255) NOT NULL,
+  body TEXT NOT NULL,
+  status ENUM('sent', 'logged', 'failed') NOT NULL DEFAULT 'logged',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;

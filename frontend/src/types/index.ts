@@ -6,7 +6,10 @@ export type AdminSection =
   | "categories"
   | "orders"
   | "users"
+  | "coupons"
+  | "reviews"
   | "support"
+  | "emails"
   | "settings";
 
 export interface User {
@@ -55,13 +58,32 @@ export interface Product {
   price: number;
   stock: number;
   image_url: string;
+  gallery_urls?: string | null;
+  variants?: string | null;
   featured: number;
+  avgRating?: number;
+  reviewCount?: number;
   created_at: string;
+}
+
+export interface ProductReview {
+  id: number;
+  product_id: number;
+  user_id: number;
+  user_name: string;
+  rating: number;
+  comment: string;
+  created_at: string;
+}
+
+export interface AdminReview extends ProductReview {
+  product_name: string;
 }
 
 export interface CartItem {
   product: Product;
   quantity: number;
+  selectedVariant?: string | null;
 }
 
 export type OrderStatus =
@@ -73,11 +95,14 @@ export type OrderStatus =
 
 export type PaymentMethod = "cod" | "card" | "upi";
 
+export type PaymentStatus = "unpaid" | "paid" | "refunded";
+
 export interface OrderItem {
   id: number;
   order_id: number;
   product_id: number | null;
   product_name: string;
+  selected_variant?: string | null;
   unit_price: number;
   quantity: number;
 }
@@ -88,11 +113,16 @@ export interface Order {
   customer_name?: string;
   customer_email?: string;
   total_amount: number;
+  discount_amount?: number;
+  shipping_fee?: number;
+  coupon_code?: string | null;
   status: OrderStatus;
   shipping_name: string;
   shipping_phone: string;
   shipping_address: string;
   payment_method: PaymentMethod;
+  payment_status?: PaymentStatus;
+  payment_reference?: string | null;
   created_at: string;
   items: OrderItem[];
 }
@@ -104,8 +134,26 @@ export type ProductInput = {
   stock: number;
   category_id: number | null;
   image_url: string;
+  gallery_urls?: string[];
+  variants?: string[];
   featured: boolean;
 };
+
+export type DiscountType = "percent" | "flat";
+
+export interface Coupon {
+  id: number;
+  code: string;
+  discount_type: DiscountType;
+  discount_value: number;
+  min_order_amount: number;
+  max_discount: number | null;
+  usage_limit: number | null;
+  used_count: number;
+  is_active: number;
+  expires_at: string | null;
+  created_at: string;
+}
 
 export type PromoTheme = "orange" | "blue" | "dark" | "teal" | "purple";
 
@@ -128,6 +176,18 @@ export interface StoreSettings {
   allow_registration: number;
   maintenance_mode: number;
   promo_banners?: string | null;
+}
+
+export interface DailySale {
+  day: string;
+  revenue: number;
+  orders: number;
+}
+
+export interface CategorySale {
+  categoryName: string;
+  revenue: number;
+  units: number;
 }
 
 export interface AdminOverview {
@@ -157,6 +217,27 @@ export interface AdminOverview {
     status: OrderStatus;
     created_at: string;
   }>;
+  dailySales: DailySale[];
+  categorySales: CategorySale[];
+}
+
+export interface EmailLog {
+  id: number;
+  recipient_email: string;
+  subject: string;
+  body: string;
+  status: "sent" | "logged" | "failed";
+  created_at: string;
+}
+
+export interface PaymentIntentResponse {
+  mode: "razorpay" | "sandbox";
+  keyId?: string;
+  gatewayOrderId: string;
+  amount: number;
+  amountPaise: number;
+  currency: string;
+  sandboxToken?: string;
 }
 
 export interface SupportChat {
