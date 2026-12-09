@@ -13,7 +13,12 @@ interface AuthContextValue {
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
   adminLogin: (email: string, password: string) => Promise<User>;
-  register: (name: string, email: string, password: string) => Promise<User>;
+  register: (
+    name: string,
+    email: string,
+    password: string,
+    otp: string
+  ) => Promise<User>;
   updateProfile: (payload: ProfileUpdateInput) => Promise<User>;
   logout: () => void;
 }
@@ -58,9 +63,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function register(
     name: string,
     email: string,
-    password: string
+    password: string,
+    otp: string
   ): Promise<User> {
-    const res = await api.auth.register({ name, email, password });
+    const res = await api.auth.register({ name, email, password, otp });
     setStoredToken(res.token);
     setUser(res.user);
     return res.user;

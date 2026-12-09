@@ -212,9 +212,8 @@ export default function App() {
             <button
               key={cat.id}
               type="button"
-              className={`pill ${
-                selectedCategory === cat.slug ? "active" : ""
-              }`}
+              className={`pill ${selectedCategory === cat.slug ? "active" : ""
+                }`}
               onClick={() => setSelectedCategory(cat.slug)}
             >
               {cat.name}

@@ -1,9 +1,15 @@
+import crypto from "node:crypto";
 import { Router, type Response } from "express";
 import bcrypt from "bcryptjs";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { pool } from "../config/db.js";
+import { env } from "../config/env.js";
 import { authenticate, signToken } from "../middleware/auth.js";
 import { asyncHandler, HttpError } from "../middleware/errorHandler.js";
+import {
+  createCaptchaChallenge,
+  verifyCaptchaChallenge,
+} from "../services/captcha.js";
 import { sendNotificationEmail } from "../services/mailer.js";
 import type { AuthRequest, UserRole } from "../types/index.js";
 
@@ -23,6 +29,14 @@ interface SettingRegRow extends RowDataPacket {
   allow_registration: number;
 }
 
+interface EmailOtpRow extends RowDataPacket {
+  id: number;
+  email: string;
+  otp_hash: string;
+  attempts: number;
+  isExpired: number;
+}
+
 function toSafeUser(user: UserRow) {
   return {
     id: user.id,
@@ -38,6 +52,84 @@ function toSafeUser(user: UserRow) {
 
 const router = Router();
 
+router.get(
+  "/captcha",
+  asyncHandler(async (_req, res: Response) => {
+    const challenge = createCaptchaChallenge();
+    res.json(challenge);
+  })
+);
+
+router.post(
+  "/register/send-otp",
+  asyncHandler(async (req, res: Response) => {
+    const [settingRows] = await pool.query<SettingRegRow[]>(
+      "SELECT allow_registration FROM store_settings WHERE id = 1"
+    );
+    if ((settingRows[0]?.allow_registration ?? 1) === 0) {
+      throw new HttpError(
+        403,
+        "New customer registrations are currently disabled by admin"
+      );
+    }
+
+    const { name, email, password, captchaToken, captchaAnswer } = req.body as {
+      name?: string;
+      email?: string;
+      password?: string;
+      captchaToken?: string;
+      captchaAnswer?: string;
+    };
+
+    verifyCaptchaChallenge(captchaToken, captchaAnswer);
+
+    const trimmedName = name?.trim() ?? "";
+    const normalizedEmail = email?.trim().toLowerCase() ?? "";
+    const rawPassword = password ?? "";
+
+    if (!trimmedName || !normalizedEmail || !normalizedEmail.includes("@") || rawPassword.length < 6) {
+      throw new HttpError(
+        400,
+        "Name, valid email, and password (min 6 chars) are required"
+      );
+    }
+
+    const [existing] = await pool.query<UserRow[]>(
+      "SELECT id FROM users WHERE email = ?",
+      [normalizedEmail]
+    );
+    if (existing.length > 0) {
+      throw new HttpError(409, "An account with this email already exists");
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpHash = await bcrypt.hash(otp, 8);
+
+    await pool.query(
+      `INSERT INTO email_verifications (email, otp_hash, attempts, expires_at)
+       VALUES (?, ?, 0, DATE_ADD(NOW(), INTERVAL 10 MINUTE))
+       ON DUPLICATE KEY UPDATE
+         otp_hash = VALUES(otp_hash),
+         attempts = 0,
+         expires_at = VALUES(expires_at)`,
+      [normalizedEmail, otpHash]
+    );
+
+    await sendNotificationEmail({
+      to: normalizedEmail,
+      subject: "Your Ecomme Email Verification OTP",
+      text: `Hi ${trimmedName},\n\nYour 6-digit verification OTP is: ${otp}\n\nThis OTP is valid for 10 minutes. Do not share it with anyone.\n`,
+    });
+
+    res.json({
+      sent: true,
+      email: normalizedEmail,
+      expiresInSeconds: 600,
+      deliveryMode: env.smtp.host ? "smtp" : "console",
+    });
+  })
+);
+
 router.post(
   "/register",
   asyncHandler(async (req, res: Response) => {
@@ -51,21 +143,58 @@ router.post(
       );
     }
 
-    const { name, email, password } = req.body as {
+    const { name, email, password, otp } = req.body as {
       name?: string;
       email?: string;
       password?: string;
+      otp?: string;
     };
 
     const trimmedName = name?.trim() ?? "";
     const normalizedEmail = email?.trim().toLowerCase() ?? "";
     const rawPassword = password ?? "";
+    const cleanOtp = otp?.trim() ?? "";
 
     if (!trimmedName || !normalizedEmail || rawPassword.length < 6) {
       throw new HttpError(
         400,
         "Name, valid email, and password (min 6 chars) are required"
       );
+    }
+
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      throw new HttpError(400, "Please enter a valid 6-digit email OTP");
+    }
+
+    const [otpRows] = await pool.query<EmailOtpRow[]>(
+      `SELECT id, email, otp_hash, attempts, (expires_at < NOW()) AS isExpired
+       FROM email_verifications
+       WHERE email = ?`,
+      [normalizedEmail]
+    );
+    const otpRecord = otpRows[0];
+    if (!otpRecord) {
+      throw new HttpError(400, "Please request an email verification OTP first");
+    }
+
+    if (otpRecord.isExpired === 1) {
+      throw new HttpError(400, "OTP has expired. Please request a new OTP.");
+    }
+
+    if (otpRecord.attempts >= 5) {
+      throw new HttpError(
+        429,
+        "Too many incorrect OTP attempts. Please request a new OTP."
+      );
+    }
+
+    const otpMatches = await bcrypt.compare(cleanOtp, otpRecord.otp_hash);
+    if (!otpMatches) {
+      await pool.query(
+        "UPDATE email_verifications SET attempts = attempts + 1 WHERE id = ?",
+        [otpRecord.id]
+      );
+      throw new HttpError(400, "Incorrect verification OTP");
     }
 
     const [existing] = await pool.query<UserRow[]>(
@@ -81,6 +210,10 @@ router.post(
       "INSERT INTO users (name, email, password_hash, role, is_active) VALUES (?, ?, ?, 'customer', 1)",
       [trimmedName, normalizedEmail, passwordHash]
     );
+
+    await pool.query("DELETE FROM email_verifications WHERE id = ?", [
+      otpRecord.id,
+    ]);
 
     const [createdRows] = await pool.query<UserRow[]>(
       "SELECT id, name, email, role, is_active, phone, address, created_at FROM users WHERE id = ?",
@@ -101,7 +234,7 @@ router.post(
     void sendNotificationEmail({
       to: created.email,
       subject: "Welcome to Ecomme!",
-      text: `Hi ${created.name},\n\nYour customer account has been created successfully. Enjoy shopping!\n`,
+      text: `Hi ${created.name},\n\nYour customer account has been verified and created successfully. Enjoy shopping!\n`,
     });
 
     res.status(201).json({ token, user: toSafeUser(created) });

@@ -39,17 +39,17 @@ const ADMIN_LINKS: Array<{
   label: string;
   icon: typeof BarChart3;
 }> = [
-  { id: "overview", label: "Overview", icon: BarChart3 },
-  { id: "products", label: "Products", icon: Package },
-  { id: "categories", label: "Categories", icon: FolderTree },
-  { id: "orders", label: "Orders", icon: ShoppingCart },
-  { id: "coupons", label: "Coupons", icon: TicketPercent },
-  { id: "reviews", label: "Reviews", icon: Star },
-  { id: "users", label: "Users", icon: Users },
-  { id: "support", label: "Live Chat", icon: MessageSquare },
-  { id: "emails", label: "Email Logs", icon: Mail },
-  { id: "settings", label: "Settings", icon: Settings },
-];
+    { id: "overview", label: "Overview", icon: BarChart3 },
+    { id: "products", label: "Products", icon: Package },
+    { id: "categories", label: "Categories", icon: FolderTree },
+    { id: "orders", label: "Orders", icon: ShoppingCart },
+    { id: "coupons", label: "Coupons", icon: TicketPercent },
+    { id: "reviews", label: "Reviews", icon: Star },
+    { id: "users", label: "Users", icon: Users },
+    { id: "support", label: "Live Chat", icon: MessageSquare },
+    { id: "emails", label: "Email Logs", icon: Mail },
+    { id: "settings", label: "Settings", icon: Settings },
+  ];
 
 export function Sidebar({
   open,
@@ -99,9 +99,8 @@ export function Sidebar({
       )}
 
       <aside
-        className={`sidebar ${open ? "sidebar-open" : ""} ${
-          collapsed ? "sidebar-collapsed" : ""
-        }`}
+        className={`sidebar ${open ? "sidebar-open" : ""} ${collapsed ? "sidebar-collapsed" : ""
+          }`}
         aria-label="Sidebar navigation"
       >
         <div className="sidebar-mobile-head">
@@ -125,7 +124,7 @@ export function Sidebar({
               onClick={onCloseMobile}
             >
               <Store size={17} />
-              <span>Storefront</span>
+              <span>Home</span>
             </Link>
 
             {user && (
@@ -178,9 +177,8 @@ export function Sidebar({
             <span className="sidebar-title">Categories</span>
             <button
               type="button"
-              className={`sidebar-link ${
-                isStore && selectedCategory === "all" ? "active" : ""
-              }`}
+              className={`sidebar-link ${isStore && selectedCategory === "all" ? "active" : ""
+                }`}
               onClick={() => handleCategoryClick("all")}
             >
               <LayoutGrid size={17} />
@@ -191,9 +189,8 @@ export function Sidebar({
               <button
                 key={cat.id}
                 type="button"
-                className={`sidebar-link ${
-                  isStore && selectedCategory === cat.slug ? "active" : ""
-                }`}
+                className={`sidebar-link ${isStore && selectedCategory === cat.slug ? "active" : ""
+                  }`}
                 onClick={() => handleCategoryClick(cat.slug)}
               >
                 <Tag size={16} />
@@ -212,9 +209,8 @@ export function Sidebar({
                   <button
                     key={item.id}
                     type="button"
-                    className={`sidebar-link ${
-                      isAdmin && adminSection === item.id ? "active" : ""
-                    }`}
+                    className={`sidebar-link ${isAdmin && adminSection === item.id ? "active" : ""
+                      }`}
                     onClick={() => handleAdminClick(item.id)}
                   >
                     <Icon size={16} />
@@ -230,9 +226,8 @@ export function Sidebar({
               <span className="sidebar-title">Portals</span>
               <Link
                 to="/login"
-                className={`sidebar-link ${
-                  location.pathname === "/login" ? "active" : ""
-                }`}
+                className={`sidebar-link ${location.pathname === "/login" ? "active" : ""
+                  }`}
                 onClick={onCloseMobile}
               >
                 <LogIn size={16} />
@@ -240,9 +235,8 @@ export function Sidebar({
               </Link>
               <Link
                 to="/admin/login"
-                className={`sidebar-link ${
-                  location.pathname === "/admin/login" ? "active" : ""
-                }`}
+                className={`sidebar-link ${location.pathname === "/admin/login" ? "active" : ""
+                  }`}
                 onClick={onCloseMobile}
               >
                 <ShieldCheck size={16} />

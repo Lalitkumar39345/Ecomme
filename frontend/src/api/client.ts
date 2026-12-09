@@ -109,7 +109,30 @@ export const api = {
   },
 
   auth: {
-    register: (payload: { name: string; email: string; password: string }) =>
+    captcha: () =>
+      request<{ captchaToken: string; svg: string }>("/auth/captcha"),
+    sendRegisterOtp: (payload: {
+      name: string;
+      email: string;
+      password: string;
+      captchaToken: string;
+      captchaAnswer: string;
+    }) =>
+      request<{
+        sent: boolean;
+        email: string;
+        expiresInSeconds: number;
+        deliveryMode: "smtp" | "console";
+      }>("/auth/register/send-otp", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    register: (payload: {
+      name: string;
+      email: string;
+      password: string;
+      otp: string;
+    }) =>
       request<{ token: string; user: User }>("/auth/register", {
         method: "POST",
         body: JSON.stringify(payload),
