@@ -182,16 +182,61 @@ export async function ensureSchemaAndSeed(): Promise<void> {
   }
 
   await pool.query(
+    "ALTER TABLE users MODIFY COLUMN password_hash VARCHAR(255) NULL"
+  );
+  await pool.query(
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider ENUM('local', 'google', 'facebook', 'github') NOT NULL DEFAULT 'local' AFTER password_hash"
+  );
+  await pool.query(
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS provider_id VARCHAR(191) NULL AFTER auth_provider"
+  );
+  await pool.query(
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER role"
   );
   await pool.query(
-    "ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(30) NULL AFTER is_active"
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified TINYINT(1) NOT NULL DEFAULT 1 AFTER is_active"
+  );
+  await pool.query(
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(30) NULL AFTER email_verified"
   );
   await pool.query(
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS address VARCHAR(500) NULL AFTER phone"
   );
   await pool.query(
     "ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS promo_banners TEXT NULL AFTER maintenance_mode"
+  );
+  await pool.query(
+    "ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS smtp_host VARCHAR(191) NULL AFTER promo_banners"
+  );
+  await pool.query(
+    "ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS smtp_port INT NOT NULL DEFAULT 587 AFTER smtp_host"
+  );
+  await pool.query(
+    "ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS smtp_user VARCHAR(191) NULL AFTER smtp_port"
+  );
+  await pool.query(
+    "ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS smtp_pass VARCHAR(255) NULL AFTER smtp_user"
+  );
+  await pool.query(
+    "ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS smtp_from VARCHAR(191) NULL AFTER smtp_pass"
+  );
+  await pool.query(
+    "ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS google_client_id VARCHAR(255) NULL AFTER smtp_from"
+  );
+  await pool.query(
+    "ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS google_client_secret VARCHAR(255) NULL AFTER google_client_id"
+  );
+  await pool.query(
+    "ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS facebook_app_id VARCHAR(255) NULL AFTER google_client_secret"
+  );
+  await pool.query(
+    "ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS facebook_app_secret VARCHAR(255) NULL AFTER facebook_app_id"
+  );
+  await pool.query(
+    "ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS github_client_id VARCHAR(255) NULL AFTER facebook_app_secret"
+  );
+  await pool.query(
+    "ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS github_client_secret VARCHAR(255) NULL AFTER github_client_id"
   );
   await pool.query(
     "ALTER TABLE products ADD COLUMN IF NOT EXISTS gallery_urls TEXT NULL AFTER image_url"

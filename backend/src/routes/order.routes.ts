@@ -4,7 +4,11 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { pool } from "../config/db.js";
 import { authenticate, requireAdmin } from "../middleware/auth.js";
 import { asyncHandler, HttpError } from "../middleware/errorHandler.js";
-import { sendNotificationEmail } from "../services/mailer.js";
+import {
+  getStoreBrandName,
+  renderEmailTemplate,
+  sendNotificationEmail,
+} from "../services/mailer.js";
 import {
   calculateShippingFee,
   validateCouponForSubtotal,
@@ -321,11 +325,50 @@ router.post(
     );
     const [createdOrder] = await attachItems(createdRows);
 
-    if (req.user?.email) {
+    if (req.user?.email && createdOrder) {
+      const storeName = await getStoreBrandName();
+      const itemRows: Array<{ label: string; value: string; bold?: boolean }> =
+        createdOrder.items.map((item) => ({
+          label: `${item.product_name}${
+            item.selected_variant ? ` (${item.selected_variant})` : ""
+          } × ${item.quantity}`,
+          value: `₹${(Number(item.unit_price) * item.quantity).toFixed(2)}`,
+        }));
+      if (Number(createdOrder.discount_amount) > 0) {
+        itemRows.push({
+          label: `Discount (${createdOrder.coupon_code ?? "COUPON"})`,
+          value: `-₹${Number(createdOrder.discount_amount).toFixed(2)}`,
+        });
+      }
+      itemRows.push({
+        label: "Shipping",
+        value:
+          Number(createdOrder.shipping_fee) === 0
+            ? "Free"
+            : `₹${Number(createdOrder.shipping_fee).toFixed(2)}`,
+      });
+      itemRows.push({
+        label: `Total (${payment.toUpperCase()})`,
+        value: `₹${finalTotal.toFixed(2)}`,
+        bold: true,
+      });
+
       void sendNotificationEmail({
         to: req.user.email,
-        subject: `Order Confirmed #${createdOrderId}`,
-        text: `Hi ${shipName},\n\nThank you for your order #${createdOrderId}!\nTotal Amount: INR ${finalTotal}\nPayment Method: ${payment.toUpperCase()}\n\nWe will notify you once your order ships.\n`,
+        subject: `${storeName} — Order Confirmed #${createdOrderId}`,
+        text: `Hi ${shipName},\n\nThank you for your order #${createdOrderId}!\nTotal Amount: INR ${finalTotal}\nPayment Method: ${payment.toUpperCase()}\nShipping Address: ${shipAddress}\n`,
+        html: renderEmailTemplate({
+          storeName,
+          badge: "Order Confirmed",
+          badgeColor: "#16a34a",
+          title: `Order #${createdOrderId} Confirmed`,
+          greeting: `Hi ${shipName},`,
+          paragraphs: [
+            "Thank you for shopping with us! Your order has been received and is being prepared.",
+            `Delivery Address: ${shipAddress} (${shipPhone})`,
+          ],
+          rows: itemRows,
+        }),
       });
     }
 
@@ -424,10 +467,21 @@ router.post(
     const [updatedOrder] = await attachItems(updatedRows);
 
     if (req.user?.email) {
+      const storeName = await getStoreBrandName();
       void sendNotificationEmail({
         to: req.user.email,
-        subject: `Order #${id} Cancelled`,
+        subject: `${storeName} — Order #${id} Cancelled`,
         text: `Hi ${req.user.name},\n\nYour order #${id} has been cancelled as requested.\n`,
+        html: renderEmailTemplate({
+          storeName,
+          badge: "Order Cancelled",
+          badgeColor: "#dc2626",
+          title: `Order #${id} Cancelled`,
+          greeting: `Hi ${req.user.name},`,
+          paragraphs: [
+            `Your order #${id} has been cancelled as requested and product stock has been released.`,
+          ],
+        }),
       });
     }
 
@@ -667,10 +721,35 @@ router.patch(
     const [order] = await attachItems(rows);
 
     if (order?.customer_email) {
+      const storeName = await getStoreBrandName();
+      const badgeColor =
+        status === "delivered"
+          ? "#16a34a"
+          : status === "cancelled"
+            ? "#dc2626"
+            : "#4f46e5";
       void sendNotificationEmail({
         to: order.customer_email,
-        subject: `Order #${order.id} Status Updated: ${status.toUpperCase()}`,
-        text: `Hi ${order.customer_name ?? order.shipping_name},\n\nYour order #${order.id} is now "${status}".\n`,
+        subject: `${storeName} — Order #${order.id} ${status.toUpperCase()}`,
+        text: `Hi ${order.customer_name ?? order.shipping_name},\n\nYour order #${order.id} status is now "${status}".\n`,
+        html: renderEmailTemplate({
+          storeName,
+          badge: status,
+          badgeColor,
+          title: `Order #${order.id} Status Update`,
+          greeting: `Hi ${order.customer_name ?? order.shipping_name},`,
+          paragraphs: [
+            `Your order #${order.id} status has been updated to "${status.toUpperCase()}".`,
+          ],
+          rows: [
+            { label: "Order ID", value: `#${order.id}` },
+            { label: "Current Status", value: status.toUpperCase(), bold: true },
+            {
+              label: "Order Total",
+              value: `₹${Number(order.total_amount).toFixed(2)}`,
+            },
+          ],
+        }),
       });
     }
 

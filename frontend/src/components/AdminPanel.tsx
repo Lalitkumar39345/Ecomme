@@ -127,6 +127,23 @@ export function AdminPanel({
   const [allowRegistration, setAllowRegistration] = useState(true);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [promoList, setPromoList] = useState<PromoBanner[]>(DEFAULT_PROMOS);
+  const [smtpHost, setSmtpHost] = useState("smtp.gmail.com");
+  const [smtpPort, setSmtpPort] = useState("587");
+  const [smtpUser, setSmtpUser] = useState("");
+  const [smtpPass, setSmtpPass] = useState("");
+  const [smtpFrom, setSmtpFrom] = useState("");
+  const [hasSmtpPass, setHasSmtpPass] = useState(false);
+  const [googleClientId, setGoogleClientId] = useState("");
+  const [googleClientSecret, setGoogleClientSecret] = useState("");
+  const [hasGoogleSecret, setHasGoogleSecret] = useState(false);
+  const [facebookAppId, setFacebookAppId] = useState("");
+  const [facebookAppSecret, setFacebookAppSecret] = useState("");
+  const [hasFacebookSecret, setHasFacebookSecret] = useState(false);
+  const [githubClientId, setGithubClientId] = useState("");
+  const [githubClientSecret, setGithubClientSecret] = useState("");
+  const [hasGithubSecret, setHasGithubSecret] = useState(false);
+  const [testEmailTo, setTestEmailTo] = useState("");
+  const [testingEmail, setTestingEmail] = useState(false);
   const [supportUnread, setSupportUnread] = useState(0);
 
   async function loadAllAdminData(): Promise<void> {
@@ -160,6 +177,21 @@ export function AdminPanel({
       setAllowRegistration(s.allow_registration === 1);
       setMaintenanceMode(s.maintenance_mode === 1);
       setPromoList(parsePromoBanners(s.promo_banners));
+      setSmtpHost(s.smtp_host ?? "smtp.gmail.com");
+      setSmtpPort(String(s.smtp_port ?? 587));
+      setSmtpUser(s.smtp_user ?? "");
+      setSmtpFrom(s.smtp_from ?? "");
+      setHasSmtpPass(Boolean(s.hasSmtpPass));
+      setSmtpPass("");
+      setGoogleClientId(s.google_client_id ?? "");
+      setHasGoogleSecret(Boolean(s.hasGoogleSecret));
+      setGoogleClientSecret("");
+      setFacebookAppId(s.facebook_app_id ?? "");
+      setHasFacebookSecret(Boolean(s.hasFacebookSecret));
+      setFacebookAppSecret("");
+      setGithubClientId(s.github_client_id ?? "");
+      setHasGithubSecret(Boolean(s.hasGithubSecret));
+      setGithubClientSecret("");
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "Failed to load admin data");
     } finally {
@@ -426,13 +458,45 @@ export function AdminPanel({
         allow_registration: allowRegistration,
         maintenance_mode: maintenanceMode,
         promo_banners: JSON.stringify(cleanedPromos),
+        smtp_host: smtpHost,
+        smtp_port: Number(smtpPort || 587),
+        smtp_user: smtpUser,
+        smtp_pass: smtpPass || undefined,
+        smtp_from: smtpFrom,
+        google_client_id: googleClientId,
+        google_client_secret: googleClientSecret || undefined,
+        facebook_app_id: facebookAppId,
+        facebook_app_secret: facebookAppSecret || undefined,
+        github_client_id: githubClientId,
+        github_client_secret: githubClientSecret || undefined,
       });
       setSettings(res.settings);
       setPromoList(parsePromoBanners(res.settings.promo_banners));
+      setHasSmtpPass(Boolean(res.settings.hasSmtpPass));
+      setSmtpPass("");
+      setHasGoogleSecret(Boolean(res.settings.hasGoogleSecret));
+      setGoogleClientSecret("");
+      setHasFacebookSecret(Boolean(res.settings.hasFacebookSecret));
+      setFacebookAppSecret("");
+      setHasGithubSecret(Boolean(res.settings.hasGithubSecret));
+      setGithubClientSecret("");
       onSettingsUpdated(res.settings);
       onNotify("Store settings saved to MySQL.");
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "Failed to save settings");
+    }
+  }
+
+  async function handleSendTestEmail(): Promise<void> {
+    if (!testEmailTo.trim()) return;
+    setTestingEmail(true);
+    try {
+      await api.admin.sendTestEmail(testEmailTo.trim());
+      onNotify(`Test email sent to ${testEmailTo.trim()}!`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Test email failed");
+    } finally {
+      setTestingEmail(false);
     }
   }
 
@@ -1523,6 +1587,168 @@ export function AdminPanel({
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+
+          <div className="promo-editor">
+            <strong>SMTP Email OTP Configuration (for Verified Registration)</strong>
+            <span className="muted small">
+              For Gmail: use Host <code>smtp.gmail.com</code>, Port{" "}
+              <code>587</code>, your Gmail address, and a 16-character Google App
+              Password.
+            </span>
+
+            <div className="two-col">
+              <label className="field">
+                <span>SMTP Host</span>
+                <input
+                  type="text"
+                  value={smtpHost}
+                  onChange={(e) => setSmtpHost(e.target.value)}
+                  placeholder="smtp.gmail.com"
+                />
+              </label>
+              <label className="field">
+                <span>SMTP Port</span>
+                <input
+                  type="number"
+                  value={smtpPort}
+                  onChange={(e) => setSmtpPort(e.target.value)}
+                  placeholder="587"
+                />
+              </label>
+            </div>
+
+            <div className="two-col">
+              <label className="field">
+                <span>SMTP Email / User</span>
+                <input
+                  type="email"
+                  value={smtpUser}
+                  onChange={(e) => setSmtpUser(e.target.value)}
+                  placeholder="yourstore@gmail.com"
+                />
+              </label>
+              <label className="field">
+                <span>
+                  SMTP App Password{" "}
+                  {hasSmtpPass ? "(saved — leave blank to keep)" : ""}
+                </span>
+                <input
+                  type="password"
+                  value={smtpPass}
+                  onChange={(e) => setSmtpPass(e.target.value)}
+                  placeholder={hasSmtpPass ? "••••••••••••" : "16-char App Password"}
+                />
+              </label>
+            </div>
+
+            <label className="field">
+              <span>From Address (optional)</span>
+              <input
+                type="text"
+                value={smtpFrom}
+                onChange={(e) => setSmtpFrom(e.target.value)}
+                placeholder="Ecomme Store <yourstore@gmail.com>"
+              />
+            </label>
+
+            <div className="coupon-input-row">
+              <input
+                type="email"
+                value={testEmailTo}
+                onChange={(e) => setTestEmailTo(e.target.value)}
+                placeholder="Test recipient email (save settings first)"
+              />
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                disabled={testingEmail || !testEmailTo.trim()}
+                onClick={() => void handleSendTestEmail()}
+              >
+                {testingEmail ? "Sending..." : "Send Test Email"}
+              </button>
+            </div>
+          </div>
+
+          <div className="promo-editor">
+            <strong>Social Sign-In / Sign-Up (Google, Facebook, GitHub OAuth)</strong>
+            <span className="muted small">
+              Callback URLs:{" "}
+              <code>http://localhost:5173/api/auth/oauth/google/callback</code>,{" "}
+              <code>.../facebook/callback</code>, <code>.../github/callback</code>
+            </span>
+
+            <div className="two-col">
+              <label className="field">
+                <span>Google Client ID</span>
+                <input
+                  type="text"
+                  value={googleClientId}
+                  onChange={(e) => setGoogleClientId(e.target.value)}
+                  placeholder="...apps.googleusercontent.com"
+                />
+              </label>
+              <label className="field">
+                <span>
+                  Google Client Secret{" "}
+                  {hasGoogleSecret ? "(saved)" : ""}
+                </span>
+                <input
+                  type="password"
+                  value={googleClientSecret}
+                  onChange={(e) => setGoogleClientSecret(e.target.value)}
+                  placeholder={hasGoogleSecret ? "••••••••" : "Client secret"}
+                />
+              </label>
+            </div>
+
+            <div className="two-col">
+              <label className="field">
+                <span>Facebook App ID</span>
+                <input
+                  type="text"
+                  value={facebookAppId}
+                  onChange={(e) => setFacebookAppId(e.target.value)}
+                  placeholder="Facebook App ID"
+                />
+              </label>
+              <label className="field">
+                <span>
+                  Facebook App Secret{" "}
+                  {hasFacebookSecret ? "(saved)" : ""}
+                </span>
+                <input
+                  type="password"
+                  value={facebookAppSecret}
+                  onChange={(e) => setFacebookAppSecret(e.target.value)}
+                  placeholder={hasFacebookSecret ? "••••••••" : "App secret"}
+                />
+              </label>
+            </div>
+
+            <div className="two-col">
+              <label className="field">
+                <span>GitHub Client ID</span>
+                <input
+                  type="text"
+                  value={githubClientId}
+                  onChange={(e) => setGithubClientId(e.target.value)}
+                  placeholder="GitHub Client ID"
+                />
+              </label>
+              <label className="field">
+                <span>
+                  GitHub Client Secret{" "}
+                  {hasGithubSecret ? "(saved)" : ""}
+                </span>
+                <input
+                  type="password"
+                  value={githubClientSecret}
+                  onChange={(e) => setGithubClientSecret(e.target.value)}
+                  placeholder={hasGithubSecret ? "••••••••" : "Client secret"}
+                />
+              </label>
             </div>
           </div>
 

@@ -8,9 +8,12 @@ CREATE TABLE IF NOT EXISTS users (
   id INT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(100) NOT NULL,
   email VARCHAR(191) NOT NULL UNIQUE,
-  password_hash VARCHAR(255) NOT NULL,
+  password_hash VARCHAR(255) NULL,
+  auth_provider ENUM('local', 'google', 'facebook', 'github') NOT NULL DEFAULT 'local',
+  provider_id VARCHAR(191) NULL,
   role ENUM('customer', 'admin') NOT NULL DEFAULT 'customer',
   is_active TINYINT(1) NOT NULL DEFAULT 1,
+  email_verified TINYINT(1) NOT NULL DEFAULT 1,
   phone VARCHAR(30) NULL,
   address VARCHAR(500) NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -89,6 +92,17 @@ CREATE TABLE IF NOT EXISTS store_settings (
   allow_registration TINYINT(1) NOT NULL DEFAULT 1,
   maintenance_mode TINYINT(1) NOT NULL DEFAULT 0,
   promo_banners TEXT NULL,
+  smtp_host VARCHAR(191) NULL,
+  smtp_port INT NOT NULL DEFAULT 587,
+  smtp_user VARCHAR(191) NULL,
+  smtp_pass VARCHAR(255) NULL,
+  smtp_from VARCHAR(191) NULL,
+  google_client_id VARCHAR(255) NULL,
+  google_client_secret VARCHAR(255) NULL,
+  facebook_app_id VARCHAR(255) NULL,
+  facebook_app_secret VARCHAR(255) NULL,
+  github_client_id VARCHAR(255) NULL,
+  github_client_secret VARCHAR(255) NULL,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 

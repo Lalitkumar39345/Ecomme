@@ -223,25 +223,26 @@ export function Sidebar({
 
           {!user && (
             <div className="sidebar-group">
-              <span className="sidebar-title">Portals</span>
-              <Link
-                to="/login"
-                className={`sidebar-link ${location.pathname === "/login" ? "active" : ""
-                  }`}
-                onClick={onCloseMobile}
-              >
-                <LogIn size={16} />
-                <span>Customer Login</span>
-              </Link>
-              <Link
-                to="/admin/login"
-                className={`sidebar-link ${location.pathname === "/admin/login" ? "active" : ""
-                  }`}
-                onClick={onCloseMobile}
-              >
-                <ShieldCheck size={16} />
-                <span>Admin Login</span>
-              </Link>
+              <span className="sidebar-title">Account</span>
+              {location.pathname === "/admin/login" ? (
+                <Link
+                  to="/admin/login"
+                  className="sidebar-link active"
+                  onClick={onCloseMobile}
+                >
+                  <ShieldCheck size={16} />
+                  <span>Admin Login</span>
+                </Link>
+              ) : (
+                <Link
+                  to="/login"
+                  className={`sidebar-link ${location.pathname === "/login" || location.pathname === "/register" ? "active" : ""}`}
+                  onClick={onCloseMobile}
+                >
+                  <LogIn size={16} />
+                  <span>Customer Login</span>
+                </Link>
+              )}
             </div>
           )}
         </div>

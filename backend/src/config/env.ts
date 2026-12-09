@@ -30,4 +30,12 @@ export const env = {
     keyId: process.env.RAZORPAY_KEY_ID ?? "",
     keySecret: process.env.RAZORPAY_KEY_SECRET ?? "",
   },
+  oauth: {
+    googleClientId: process.env.GOOGLE_CLIENT_ID ?? "",
+    googleClientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
+    facebookAppId: process.env.FACEBOOK_APP_ID ?? "",
+    facebookAppSecret: process.env.FACEBOOK_APP_SECRET ?? "",
+    githubClientId: process.env.GITHUB_CLIENT_ID ?? "",
+    githubClientSecret: process.env.GITHUB_CLIENT_SECRET ?? "",
+  },
 } as const;

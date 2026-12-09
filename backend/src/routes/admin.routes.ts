@@ -3,6 +3,11 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { pool } from "../config/db.js";
 import { authenticate, requireAdmin } from "../middleware/auth.js";
 import { asyncHandler, HttpError } from "../middleware/errorHandler.js";
+import {
+  getStoreBrandName,
+  renderEmailTemplate,
+  sendNotificationEmail,
+} from "../services/mailer.js";
 import type { AuthRequest, UserRole } from "../types/index.js";
 
 interface OverviewRow extends RowDataPacket {
@@ -101,7 +106,36 @@ interface StoreSettingsRow extends RowDataPacket {
   allow_registration: number;
   maintenance_mode: number;
   promo_banners: string | null;
+  smtp_host: string | null;
+  smtp_port: number;
+  smtp_user: string | null;
+  smtp_pass: string | null;
+  smtp_from: string | null;
+  google_client_id: string | null;
+  google_client_secret: string | null;
+  facebook_app_id: string | null;
+  facebook_app_secret: string | null;
+  github_client_id: string | null;
+  github_client_secret: string | null;
   updated_at: string;
+}
+
+function toSafeAdminSettings(row: StoreSettingsRow | undefined) {
+  if (!row) return null;
+  const {
+    smtp_pass,
+    google_client_secret,
+    facebook_app_secret,
+    github_client_secret,
+    ...rest
+  } = row;
+  return {
+    ...rest,
+    hasSmtpPass: Boolean(smtp_pass),
+    hasGoogleSecret: Boolean(google_client_secret),
+    hasFacebookSecret: Boolean(facebook_app_secret),
+    hasGithubSecret: Boolean(github_client_secret),
+  };
 }
 
 const router = Router();
@@ -324,7 +358,7 @@ router.get(
     const [rows] = await pool.query<StoreSettingsRow[]>(
       "SELECT * FROM store_settings WHERE id = 1"
     );
-    res.json({ settings: rows[0] });
+    res.json({ settings: toSafeAdminSettings(rows[0]) });
   })
 );
 
@@ -340,6 +374,17 @@ router.put(
       allow_registration,
       maintenance_mode,
       promo_banners,
+      smtp_host,
+      smtp_port,
+      smtp_user,
+      smtp_pass,
+      smtp_from,
+      google_client_id,
+      google_client_secret,
+      facebook_app_id,
+      facebook_app_secret,
+      github_client_id,
+      github_client_secret,
     } = req.body as {
       store_name?: string;
       hero_title?: string;
@@ -349,6 +394,17 @@ router.put(
       allow_registration?: boolean;
       maintenance_mode?: boolean;
       promo_banners?: string | null;
+      smtp_host?: string;
+      smtp_port?: number;
+      smtp_user?: string;
+      smtp_pass?: string;
+      smtp_from?: string;
+      google_client_id?: string;
+      google_client_secret?: string;
+      facebook_app_id?: string;
+      facebook_app_secret?: string;
+      github_client_id?: string;
+      github_client_secret?: string;
     };
 
     const name = store_name?.trim() ?? "";
@@ -358,6 +414,20 @@ router.put(
     const freeAbove = Number(free_shipping_above ?? 0);
     const promosJson =
       typeof promo_banners === "string" ? promo_banners : null;
+    const smtpHost = smtp_host !== undefined ? smtp_host.trim() || null : undefined;
+    const smtpPort = smtp_port !== undefined ? Number(smtp_port || 587) : undefined;
+    const smtpUser = smtp_user !== undefined ? smtp_user.trim() || null : undefined;
+    const smtpPass = smtp_pass?.trim() || undefined;
+    const smtpFrom = smtp_from !== undefined ? smtp_from.trim() || null : undefined;
+    const googleId =
+      google_client_id !== undefined ? google_client_id.trim() || null : undefined;
+    const googleSecret = google_client_secret?.trim() || undefined;
+    const fbId =
+      facebook_app_id !== undefined ? facebook_app_id.trim() || null : undefined;
+    const fbSecret = facebook_app_secret?.trim() || undefined;
+    const ghId =
+      github_client_id !== undefined ? github_client_id.trim() || null : undefined;
+    const ghSecret = github_client_secret?.trim() || undefined;
 
     if (
       !name ||
@@ -376,7 +446,18 @@ router.put(
        SET store_name = ?, hero_title = ?, hero_subtitle = ?,
            shipping_fee = ?, free_shipping_above = ?,
            allow_registration = ?, maintenance_mode = ?,
-           promo_banners = COALESCE(?, promo_banners)
+           promo_banners = COALESCE(?, promo_banners),
+           smtp_host = COALESCE(?, smtp_host),
+           smtp_port = COALESCE(?, smtp_port),
+           smtp_user = COALESCE(?, smtp_user),
+           smtp_pass = COALESCE(?, smtp_pass),
+           smtp_from = COALESCE(?, smtp_from),
+           google_client_id = COALESCE(?, google_client_id),
+           google_client_secret = COALESCE(?, google_client_secret),
+           facebook_app_id = COALESCE(?, facebook_app_id),
+           facebook_app_secret = COALESCE(?, facebook_app_secret),
+           github_client_id = COALESCE(?, github_client_id),
+           github_client_secret = COALESCE(?, github_client_secret)
        WHERE id = 1`,
       [
         name,
@@ -387,13 +468,69 @@ router.put(
         allow_registration ? 1 : 0,
         maintenance_mode ? 1 : 0,
         promosJson,
+        smtpHost ?? null,
+        smtpPort ?? null,
+        smtpUser ?? null,
+        smtpPass ?? null,
+        smtpFrom ?? null,
+        googleId ?? null,
+        googleSecret ?? null,
+        fbId ?? null,
+        fbSecret ?? null,
+        ghId ?? null,
+        ghSecret ?? null,
       ]
     );
 
     const [rows] = await pool.query<StoreSettingsRow[]>(
       "SELECT * FROM store_settings WHERE id = 1"
     );
-    res.json({ settings: rows[0] });
+    res.json({ settings: toSafeAdminSettings(rows[0]) });
+  })
+);
+
+router.post(
+  "/settings/test-email",
+  asyncHandler(async (req, res: Response) => {
+    const { toEmail } = req.body as { toEmail?: string };
+    const recipient = toEmail?.trim().toLowerCase() ?? "";
+    if (!recipient || !recipient.includes("@")) {
+      throw new HttpError(400, "Valid recipient email is required");
+    }
+
+    const storeName = await getStoreBrandName();
+    const result = await sendNotificationEmail({
+      to: recipient,
+      subject: `${storeName} — SMTP Test Email`,
+      text: "Your SMTP email delivery is working! Real OTP verification emails and order notifications can now be sent to customers.",
+      html: renderEmailTemplate({
+        storeName,
+        badge: "SMTP Connected",
+        badgeColor: "#16a34a",
+        title: "Email Delivery Is Working",
+        greeting: "Hello Admin,",
+        paragraphs: [
+          "Your SMTP email configuration is active and verified.",
+          "Customers will now receive formatted verification OTPs, welcome messages, and order confirmation emails in their inbox.",
+        ],
+        rows: [
+          { label: "Store", value: storeName },
+          { label: "Test Recipient", value: recipient },
+          { label: "Status", value: "Connected", bold: true },
+        ],
+      }),
+    });
+
+    if (!result.delivered) {
+      throw new HttpError(
+        502,
+        result.error
+          ? `SMTP test failed: ${result.error}`
+          : "SMTP credentials are not saved yet. Save SMTP Host, User, and App Password first."
+      );
+    }
+
+    res.json({ sent: true, to: recipient });
   })
 );
 

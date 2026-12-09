@@ -19,6 +19,7 @@ interface AuthContextValue {
     password: string,
     otp: string
   ) => Promise<User>;
+  completeOAuthLogin: (token: string) => Promise<User>;
   updateProfile: (payload: ProfileUpdateInput) => Promise<User>;
   logout: () => void;
 }
@@ -72,6 +73,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return res.user;
   }
 
+  async function completeOAuthLogin(token: string): Promise<User> {
+    setStoredToken(token);
+    const res = await api.auth.me();
+    setUser(res.user);
+    return res.user;
+  }
+
   async function updateProfile(payload: ProfileUpdateInput): Promise<User> {
     const res = await api.auth.updateProfile(payload);
     setStoredToken(res.token);
@@ -92,6 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login,
         adminLogin,
         register,
+        completeOAuthLogin,
         updateProfile,
         logout,
       }}

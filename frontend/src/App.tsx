@@ -16,6 +16,7 @@ import { useAuth } from "./context/AuthContext";
 import { useCart } from "./context/CartContext";
 import { useWishlist } from "./context/WishlistContext";
 import { AdminLoginPage } from "./pages/AdminLoginPage";
+import { OAuthCallbackPage } from "./pages/OAuthCallbackPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { UserLoginPage } from "./pages/UserLoginPage";
 import { WishlistPage } from "./pages/WishlistPage";
@@ -317,6 +318,11 @@ export default function App() {
               />
 
               <Route
+                path="/oauth-callback"
+                element={<OAuthCallbackPage onSuccess={showToast} />}
+              />
+
+              <Route
                 path="/orders"
                 element={
                   authLoading ? (
@@ -404,8 +410,11 @@ export default function App() {
                 {storeName} · TypeScript + Node.js + MySQL
               </span>
               <div className="footer-links">
-                <Link to="/login">Customer Login</Link>
-                <Link to="/admin/login">Admin Login</Link>
+                {location.pathname === "/admin/login" ? (
+                  <Link to="/admin/login">Admin Portal</Link>
+                ) : (
+                  <Link to="/login">Customer Login</Link>
+                )}
               </div>
             </div>
           </footer>

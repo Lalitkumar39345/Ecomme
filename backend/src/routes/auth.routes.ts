@@ -3,23 +3,30 @@ import { Router, type Response } from "express";
 import bcrypt from "bcryptjs";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { pool } from "../config/db.js";
-import { env } from "../config/env.js";
 import { authenticate, signToken } from "../middleware/auth.js";
 import { asyncHandler, HttpError } from "../middleware/errorHandler.js";
 import {
   createCaptchaChallenge,
   verifyCaptchaChallenge,
 } from "../services/captcha.js";
-import { sendNotificationEmail } from "../services/mailer.js";
+import { validateDeliverableEmail } from "../services/emailValidator.js";
+import {
+  getStoreBrandName,
+  renderEmailTemplate,
+  sendNotificationEmail,
+} from "../services/mailer.js";
+import oauthRoutes from "./oauth.routes.js";
 import type { AuthRequest, UserRole } from "../types/index.js";
 
 interface UserRow extends RowDataPacket {
   id: number;
   name: string;
   email: string;
-  password_hash: string;
+  password_hash: string | null;
+  auth_provider: string;
   role: UserRole;
   is_active: number;
+  email_verified: number;
   phone: string | null;
   address: string | null;
   created_at: string;
@@ -43,6 +50,8 @@ function toSafeUser(user: UserRow) {
     name: user.name,
     email: user.email,
     role: user.role,
+    auth_provider: user.auth_provider,
+    hasPassword: Boolean(user.password_hash),
     is_active: user.is_active,
     phone: user.phone,
     address: user.address,
@@ -51,6 +60,7 @@ function toSafeUser(user: UserRow) {
 }
 
 const router = Router();
+router.use("/oauth", oauthRoutes);
 
 router.get(
   "/captcha",
@@ -87,12 +97,14 @@ router.post(
     const normalizedEmail = email?.trim().toLowerCase() ?? "";
     const rawPassword = password ?? "";
 
-    if (!trimmedName || !normalizedEmail || !normalizedEmail.includes("@") || rawPassword.length < 6) {
+    if (!trimmedName || !normalizedEmail || rawPassword.length < 6) {
       throw new HttpError(
         400,
         "Name, valid email, and password (min 6 chars) are required"
       );
     }
+
+    await validateDeliverableEmail(normalizedEmail);
 
     const [existing] = await pool.query<UserRow[]>(
       "SELECT id FROM users WHERE email = ?",
@@ -115,17 +127,52 @@ router.post(
       [normalizedEmail, otpHash]
     );
 
-    await sendNotificationEmail({
+    const storeName = await getStoreBrandName();
+    const mailResult = await sendNotificationEmail({
       to: normalizedEmail,
-      subject: "Your Ecomme Email Verification OTP",
+      subject: `${storeName} — Email Verification OTP`,
       text: `Hi ${trimmedName},\n\nYour 6-digit verification OTP is: ${otp}\n\nThis OTP is valid for 10 minutes. Do not share it with anyone.\n`,
+      html: renderEmailTemplate({
+        storeName,
+        badge: "Email Verification",
+        badgeColor: "#4f46e5",
+        title: "Verify your email address",
+        greeting: `Hi ${trimmedName},`,
+        paragraphs: [
+          `Thank you for registering with ${storeName}. Enter the 6-digit verification code below to complete your account setup.`,
+        ],
+        highlightLabel: "Your Verification OTP",
+        highlightValue: otp,
+        rows: [
+          { label: "Email Address", value: normalizedEmail },
+          { label: "Valid For", value: "10 minutes" },
+        ],
+        footerNote:
+          "If you did not request this code, please ignore this email and do not share this OTP with anyone.",
+      }),
     });
+
+    if (!mailResult.delivered) {
+      await pool.query("DELETE FROM email_verifications WHERE email = ?", [
+        normalizedEmail,
+      ]);
+      if (mailResult.error) {
+        throw new HttpError(
+          502,
+          `Could not send verification email: ${mailResult.error}`
+        );
+      }
+      throw new HttpError(
+        503,
+        "Email OTP service (SMTP) is not configured yet. Ask the store Admin to configure SMTP in Admin Panel → Settings (or backend/.env) so real verification emails can be sent."
+      );
+    }
 
     res.json({
       sent: true,
       email: normalizedEmail,
       expiresInSeconds: 600,
-      deliveryMode: env.smtp.host ? "smtp" : "console",
+      deliveryMode: "smtp" as const,
     });
   })
 );
@@ -161,6 +208,8 @@ router.post(
         "Name, valid email, and password (min 6 chars) are required"
       );
     }
+
+    await validateDeliverableEmail(normalizedEmail);
 
     if (!/^\d{6}$/.test(cleanOtp)) {
       throw new HttpError(400, "Please enter a valid 6-digit email OTP");
@@ -207,7 +256,7 @@ router.post(
 
     const passwordHash = await bcrypt.hash(rawPassword, 10);
     const [result] = await pool.query<ResultSetHeader>(
-      "INSERT INTO users (name, email, password_hash, role, is_active) VALUES (?, ?, ?, 'customer', 1)",
+      "INSERT INTO users (name, email, password_hash, role, is_active, email_verified) VALUES (?, ?, ?, 'customer', 1, 1)",
       [trimmedName, normalizedEmail, passwordHash]
     );
 
@@ -231,10 +280,26 @@ router.post(
       role: created.role,
     });
 
+    const storeName = await getStoreBrandName();
     void sendNotificationEmail({
       to: created.email,
-      subject: "Welcome to Ecomme!",
+      subject: `Welcome to ${storeName}!`,
       text: `Hi ${created.name},\n\nYour customer account has been verified and created successfully. Enjoy shopping!\n`,
+      html: renderEmailTemplate({
+        storeName,
+        badge: "Account Verified",
+        badgeColor: "#16a34a",
+        title: `Welcome to ${storeName}!`,
+        greeting: `Hi ${created.name},`,
+        paragraphs: [
+          "Your email has been verified and your customer account is now active.",
+          "You can now browse deals, save items to your wishlist, apply discount coupons, and track your orders in real time.",
+        ],
+        rows: [
+          { label: "Account Email", value: created.email },
+          { label: "Account Status", value: "Verified & Active", bold: true },
+        ],
+      }),
     });
 
     res.status(201).json({ token, user: toSafeUser(created) });
@@ -257,7 +322,7 @@ router.post(
     }
 
     const [rows] = await pool.query<UserRow[]>(
-      "SELECT id, name, email, password_hash, role, is_active, phone, address, created_at FROM users WHERE email = ?",
+      "SELECT id, name, email, password_hash, auth_provider, role, is_active, email_verified, phone, address, created_at FROM users WHERE email = ?",
       [normalizedEmail]
     );
 
@@ -268,6 +333,17 @@ router.post(
 
     if (user.is_active === 0) {
       throw new HttpError(403, "Your account has been suspended by admin");
+    }
+
+    if (user.email_verified === 0) {
+      throw new HttpError(403, "Please verify your email address first");
+    }
+
+    if (!user.password_hash) {
+      throw new HttpError(
+        401,
+        `This account uses ${user.auth_provider} sign-in. Click "Continue with ${user.auth_provider}" below.`
+      );
     }
 
     const isMatch = await bcrypt.compare(rawPassword, user.password_hash);
@@ -309,12 +385,12 @@ router.post(
     }
 
     const [rows] = await pool.query<UserRow[]>(
-      "SELECT id, name, email, password_hash, role, is_active, phone, address, created_at FROM users WHERE email = ?",
+      "SELECT id, name, email, password_hash, auth_provider, role, is_active, phone, address, created_at FROM users WHERE email = ?",
       [normalizedEmail]
     );
 
     const user = rows[0];
-    if (!user) {
+    if (!user || !user.password_hash) {
       throw new HttpError(401, "Invalid email or password");
     }
 
@@ -352,7 +428,7 @@ router.get(
     }
 
     const [rows] = await pool.query<UserRow[]>(
-      "SELECT id, name, email, role, is_active, phone, address, created_at FROM users WHERE id = ?",
+      "SELECT id, name, email, password_hash, auth_provider, role, is_active, phone, address, created_at FROM users WHERE id = ?",
       [userId]
     );
 
@@ -385,7 +461,7 @@ router.put(
       };
 
     const [existingRows] = await pool.query<UserRow[]>(
-      "SELECT id, name, email, password_hash, role, is_active, phone, address, created_at FROM users WHERE id = ?",
+      "SELECT id, name, email, password_hash, auth_provider, role, is_active, phone, address, created_at FROM users WHERE id = ?",
       [userId]
     );
     const existing = existingRows[0];
@@ -420,15 +496,17 @@ router.put(
       if (newPassword.length < 6) {
         throw new HttpError(400, "New password must be at least 6 characters");
       }
-      if (!currentPassword) {
-        throw new HttpError(
-          400,
-          "Current password is required to set a new password"
-        );
-      }
-      const ok = await bcrypt.compare(currentPassword, existing.password_hash);
-      if (!ok) {
-        throw new HttpError(401, "Current password is incorrect");
+      if (existing.password_hash) {
+        if (!currentPassword) {
+          throw new HttpError(
+            400,
+            "Current password is required to set a new password"
+          );
+        }
+        const ok = await bcrypt.compare(currentPassword, existing.password_hash);
+        if (!ok) {
+          throw new HttpError(401, "Current password is incorrect");
+        }
       }
       nextPasswordHash = await bcrypt.hash(newPassword, 10);
     }
@@ -441,7 +519,7 @@ router.put(
     );
 
     const [updatedRows] = await pool.query<UserRow[]>(
-      "SELECT id, name, email, role, is_active, phone, address, created_at FROM users WHERE id = ?",
+      "SELECT id, name, email, password_hash, auth_provider, role, is_active, phone, address, created_at FROM users WHERE id = ?",
       [userId]
     );
     const updated = updatedRows[0];

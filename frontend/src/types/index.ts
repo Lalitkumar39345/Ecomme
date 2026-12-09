@@ -17,10 +17,18 @@ export interface User {
   name: string;
   email: string;
   role: UserRole;
+  auth_provider?: "local" | "google" | "facebook" | "github";
+  hasPassword?: boolean;
   is_active?: number;
   phone?: string | null;
   address?: string | null;
   created_at?: string;
+}
+
+export interface OAuthProvidersStatus {
+  google: boolean;
+  facebook: boolean;
+  github: boolean;
 }
 
 export interface ProfileUpdateInput {
@@ -176,6 +184,17 @@ export interface StoreSettings {
   allow_registration: number;
   maintenance_mode: number;
   promo_banners?: string | null;
+  smtp_host?: string | null;
+  smtp_port?: number;
+  smtp_user?: string | null;
+  smtp_from?: string | null;
+  hasSmtpPass?: boolean;
+  google_client_id?: string | null;
+  hasGoogleSecret?: boolean;
+  facebook_app_id?: string | null;
+  hasFacebookSecret?: boolean;
+  github_client_id?: string | null;
+  hasGithubSecret?: boolean;
 }
 
 export interface DailySale {

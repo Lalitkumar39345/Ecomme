@@ -185,18 +185,20 @@ export function ProfilePage({ onNotify }: ProfilePageProps) {
           className="card form-stack"
           onSubmit={(e) => void handleChangePassword(e)}
         >
-          <h3>Change Password</h3>
+          <h3>{user.hasPassword === false ? "Set Account Password" : "Change Password"}</h3>
 
-          <label className="field">
-            <span>Current Password</span>
-            <input
-              type="password"
-              required
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="Enter current password"
-            />
-          </label>
+          {user.hasPassword !== false && (
+            <label className="field">
+              <span>Current Password</span>
+              <input
+                type="password"
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Enter current password"
+              />
+            </label>
+          )}
 
           <label className="field">
             <span>New Password</span>

@@ -6,6 +6,7 @@ import type {
   Coupon,
   DiscountType,
   EmailLog,
+  OAuthProvidersStatus,
   Order,
   OrderStatus,
   PaymentIntentResponse,
@@ -111,6 +112,8 @@ export const api = {
   auth: {
     captcha: () =>
       request<{ captchaToken: string; svg: string }>("/auth/captcha"),
+    oauthProviders: () =>
+      request<OAuthProvidersStatus>("/auth/oauth/providers"),
     sendRegisterOtp: (payload: {
       name: string;
       email: string;
@@ -365,10 +368,26 @@ export const api = {
       allow_registration: boolean;
       maintenance_mode: boolean;
       promo_banners?: string;
+      smtp_host?: string;
+      smtp_port?: number;
+      smtp_user?: string;
+      smtp_pass?: string;
+      smtp_from?: string;
+      google_client_id?: string;
+      google_client_secret?: string;
+      facebook_app_id?: string;
+      facebook_app_secret?: string;
+      github_client_id?: string;
+      github_client_secret?: string;
     }) =>
       request<{ settings: StoreSettings }>("/admin/settings", {
         method: "PUT",
         body: JSON.stringify(payload),
+      }),
+    sendTestEmail: (toEmail: string) =>
+      request<{ sent: boolean; to: string }>("/admin/settings/test-email", {
+        method: "POST",
+        body: JSON.stringify({ toEmail }),
       }),
   },
 

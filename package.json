@@ -8,8 +8,9 @@
     "dev:frontend": "npm --prefix frontend run dev",
     "build:backend": "npm --prefix backend run build",
     "build:frontend": "npm --prefix frontend run build",
-    "typecheck": "npm run typecheck:backend && npm --prefix frontend exec tsc -- -b",
+    "typecheck": "npm run typecheck:backend && npm run typecheck:frontend",
     "typecheck:backend": "npm --prefix backend run typecheck",
+    "typecheck:frontend": "npm --prefix frontend run typecheck",
     "db:init": "npm --prefix backend run db:init"
   }
 }
