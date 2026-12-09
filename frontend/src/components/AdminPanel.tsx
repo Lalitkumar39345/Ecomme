@@ -1,0 +1,1133 @@
+import {
+  AlertTriangle,
+  BarChart3,
+  FolderTree,
+  MessageSquare,
+  Package,
+  Pencil,
+  Plus,
+  Settings,
+  ShoppingCart,
+  Trash2,
+  Users,
+} from "lucide-react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { api } from "../api/client";
+import { useAuth } from "../context/AuthContext";
+import { AdminSupportTab } from "./AdminSupportTab";
+import type {
+  AdminOverview,
+  AdminUser,
+  Category,
+  Order,
+  OrderStatus,
+  Product,
+  StoreSettings,
+  UserRole,
+} from "../types";
+import { formatDate, formatPrice } from "../utils/format";
+
+interface AdminPanelProps {
+  categories: Category[];
+  onDataChanged: () => void;
+  onSettingsUpdated: (settings: StoreSettings) => void;
+  onNotify: (message: string) => void;
+}
+
+type AdminSection =
+  | "overview"
+  | "products"
+  | "categories"
+  | "orders"
+  | "users"
+  | "support"
+  | "settings";
+
+const IMAGE_PRESETS = [
+  "/images/headphones.svg",
+  "/images/smartwatch.svg",
+  "/images/keyboard.svg",
+  "/images/sneakers.svg",
+  "/images/overshirt.svg",
+  "/images/lamp.svg",
+  "/images/coffee-set.svg",
+  "/images/backpack.svg",
+];
+
+const ORDER_STATUSES: OrderStatus[] = [
+  "pending",
+  "processing",
+  "shipped",
+  "delivered",
+  "cancelled",
+];
+
+export function AdminPanel({
+  categories,
+  onDataChanged,
+  onSettingsUpdated,
+  onNotify,
+}: AdminPanelProps) {
+  const { user: currentUser } = useAuth();
+  const [subTab, setSubTab] = useState<AdminSection>("overview");
+  const [loading, setLoading] = useState(true);
+
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [settings, setSettings] = useState<StoreSettings | null>(null);
+
+  // Product form
+  const [editingProductId, setEditingProductId] = useState<number | null>(null);
+  const [productSearch, setProductSearch] = useState("");
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [price, setPrice] = useState("1999");
+  const [stock, setStock] = useState("10");
+  const [categoryId, setCategoryId] = useState<string>(
+    categories[0] ? String(categories[0].id) : ""
+  );
+  const [imageUrl, setImageUrl] = useState(
+    IMAGE_PRESETS[0] ?? "/images/headphones.svg"
+  );
+  const [featured, setFeatured] = useState(false);
+
+  // Category form
+  const [editingCategoryId, setEditingCategoryId] = useState<number | null>(
+    null
+  );
+  const [catName, setCatName] = useState("");
+  const [catDesc, setCatDesc] = useState("");
+
+  // Order filter
+  const [orderStatusFilter, setOrderStatusFilter] = useState<string>("all");
+
+  // Settings form
+  const [storeName, setStoreName] = useState("Ecomme");
+  const [heroTitle, setHeroTitle] = useState("");
+  const [heroSubtitle, setHeroSubtitle] = useState("");
+  const [shippingFee, setShippingFee] = useState("0");
+  const [freeShippingAbove, setFreeShippingAbove] = useState("999");
+  const [allowRegistration, setAllowRegistration] = useState(true);
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [supportUnread, setSupportUnread] = useState(0);
+
+  async function loadAllAdminData(): Promise<void> {
+    setLoading(true);
+    try {
+      const [ovRes, prodRes, orderRes, usersRes, settingsRes, chatsRes] =
+        await Promise.all([
+          api.admin.overview(),
+          api.products.list({ sort: "newest" }),
+          api.orders.allOrders(),
+          api.admin.users(),
+          api.admin.getSettings(),
+          api.support.adminChats(),
+        ]);
+
+      setOverview(ovRes);
+      setProducts(prodRes.products);
+      setOrders(orderRes.orders);
+      setUsers(usersRes.users);
+      setSupportUnread(
+        chatsRes.chats.reduce((sum, c) => sum + (c.unreadCount ?? 0), 0)
+      );
+
+      const s = settingsRes.settings;
+      setSettings(s);
+      setStoreName(s.store_name);
+      setHeroTitle(s.hero_title);
+      setHeroSubtitle(s.hero_subtitle);
+      setShippingFee(String(s.shipping_fee));
+      setFreeShippingAbove(String(s.free_shipping_above));
+      setAllowRegistration(s.allow_registration === 1);
+      setMaintenanceMode(s.maintenance_mode === 1);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Failed to load admin data");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadAllAdminData();
+  }, []);
+
+  const filteredProducts = useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        (p.category_name ?? "").toLowerCase().includes(q)
+    );
+  }, [products, productSearch]);
+
+  const filteredOrders = useMemo(() => {
+    if (orderStatusFilter === "all") return orders;
+    return orders.filter((o) => o.status === orderStatusFilter);
+  }, [orders, orderStatusFilter]);
+
+  function resetProductForm(): void {
+    setEditingProductId(null);
+    setName("");
+    setDescription("");
+    setPrice("1999");
+    setStock("10");
+    setCategoryId(categories[0] ? String(categories[0].id) : "");
+    setImageUrl(IMAGE_PRESETS[0] ?? "/images/headphones.svg");
+    setFeatured(false);
+  }
+
+  function startEditProduct(product: Product): void {
+    setEditingProductId(product.id);
+    setName(product.name);
+    setDescription(product.description);
+    setPrice(String(product.price));
+    setStock(String(product.stock));
+    setCategoryId(product.category_id ? String(product.category_id) : "");
+    setImageUrl(product.image_url);
+    setFeatured(product.featured === 1);
+    setSubTab("products");
+  }
+
+  async function handleSaveProduct(e: FormEvent): Promise<void> {
+    e.preventDefault();
+    const payload = {
+      name,
+      description,
+      price: Number(price),
+      stock: Number(stock),
+      category_id: categoryId ? Number(categoryId) : null,
+      image_url: imageUrl,
+      featured,
+    };
+
+    try {
+      if (editingProductId !== null) {
+        await api.products.update(editingProductId, payload);
+        onNotify("Product updated.");
+      } else {
+        await api.products.create(payload);
+        onNotify("New product added.");
+      }
+      resetProductForm();
+      await loadAllAdminData();
+      onDataChanged();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Failed to save product");
+    }
+  }
+
+  async function handleQuickStock(product: Product, delta: number): Promise<void> {
+    const nextStock = Math.max(0, product.stock + delta);
+    try {
+      await api.products.update(product.id, { stock: nextStock });
+      await loadAllAdminData();
+      onDataChanged();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Failed to update stock");
+    }
+  }
+
+  async function handleDeleteProduct(id: number): Promise<void> {
+    try {
+      await api.products.remove(id);
+      onNotify("Product deleted.");
+      await loadAllAdminData();
+      onDataChanged();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Failed to delete product");
+    }
+  }
+
+  function resetCategoryForm(): void {
+    setEditingCategoryId(null);
+    setCatName("");
+    setCatDesc("");
+  }
+
+  function startEditCategory(cat: Category): void {
+    setEditingCategoryId(cat.id);
+    setCatName(cat.name);
+    setCatDesc(cat.description ?? "");
+  }
+
+  async function handleSaveCategory(e: FormEvent): Promise<void> {
+    e.preventDefault();
+    try {
+      if (editingCategoryId !== null) {
+        await api.categories.update(editingCategoryId, {
+          name: catName,
+          description: catDesc || null,
+        });
+        onNotify("Category updated.");
+      } else {
+        await api.categories.create({
+          name: catName,
+          description: catDesc,
+        });
+        onNotify("Category created.");
+      }
+      resetCategoryForm();
+      await loadAllAdminData();
+      onDataChanged();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Failed to save category");
+    }
+  }
+
+  async function handleDeleteCategory(id: number): Promise<void> {
+    try {
+      await api.categories.remove(id);
+      onNotify("Category deleted.");
+      await loadAllAdminData();
+      onDataChanged();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Failed to delete category");
+    }
+  }
+
+  async function handleOrderStatusChange(
+    orderId: number,
+    status: OrderStatus
+  ): Promise<void> {
+    try {
+      await api.orders.updateStatus(orderId, status);
+      onNotify(`Order #${orderId} updated to ${status}.`);
+      await loadAllAdminData();
+      onDataChanged();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Failed to update status");
+    }
+  }
+
+  async function handleDeleteOrder(orderId: number): Promise<void> {
+    try {
+      await api.orders.remove(orderId);
+      onNotify(`Order #${orderId} deleted.`);
+      await loadAllAdminData();
+      onDataChanged();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Failed to delete order");
+    }
+  }
+
+  async function handleUserUpdate(
+    userId: number,
+    payload: { role?: UserRole; is_active?: boolean }
+  ): Promise<void> {
+    try {
+      await api.admin.updateUser(userId, payload);
+      onNotify("User permissions updated.");
+      await loadAllAdminData();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Failed to update user");
+    }
+  }
+
+  async function handleDeleteUser(userId: number): Promise<void> {
+    try {
+      await api.admin.deleteUser(userId);
+      onNotify("User deleted.");
+      await loadAllAdminData();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Failed to delete user");
+    }
+  }
+
+  async function handleSaveSettings(e: FormEvent): Promise<void> {
+    e.preventDefault();
+    try {
+      const res = await api.admin.updateSettings({
+        store_name: storeName,
+        hero_title: heroTitle,
+        hero_subtitle: heroSubtitle,
+        shipping_fee: Number(shippingFee),
+        free_shipping_above: Number(freeShippingAbove),
+        allow_registration: allowRegistration,
+        maintenance_mode: maintenanceMode,
+      });
+      setSettings(res.settings);
+      onSettingsUpdated(res.settings);
+      onNotify("Store settings saved to MySQL.");
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Failed to save settings");
+    }
+  }
+
+  return (
+    <section className="admin-section">
+      <div className="section-head">
+        <div>
+          <h2>Admin Control Center</h2>
+          <p className="muted small">
+            Manage catalog, categories, orders, users, and store-wide settings.
+          </p>
+        </div>
+
+        <div className="pill-tabs admin-tabs">
+          <button
+            type="button"
+            className={subTab === "overview" ? "active" : ""}
+            onClick={() => setSubTab("overview")}
+          >
+            <BarChart3 size={15} />
+            <span>Overview</span>
+          </button>
+          <button
+            type="button"
+            className={subTab === "products" ? "active" : ""}
+            onClick={() => setSubTab("products")}
+          >
+            <Package size={15} />
+            <span>Products ({products.length})</span>
+          </button>
+          <button
+            type="button"
+            className={subTab === "categories" ? "active" : ""}
+            onClick={() => setSubTab("categories")}
+          >
+            <FolderTree size={15} />
+            <span>Categories ({categories.length})</span>
+          </button>
+          <button
+            type="button"
+            className={subTab === "orders" ? "active" : ""}
+            onClick={() => setSubTab("orders")}
+          >
+            <ShoppingCart size={15} />
+            <span>Orders ({orders.length})</span>
+          </button>
+          <button
+            type="button"
+            className={subTab === "users" ? "active" : ""}
+            onClick={() => setSubTab("users")}
+          >
+            <Users size={15} />
+            <span>Users ({users.length})</span>
+          </button>
+          <button
+            type="button"
+            className={subTab === "support" ? "active" : ""}
+            onClick={() => setSubTab("support")}
+          >
+            <MessageSquare size={15} />
+            <span>Live Chat</span>
+            {supportUnread > 0 && (
+              <span className="cart-badge">{supportUnread}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            className={subTab === "settings" ? "active" : ""}
+            onClick={() => setSubTab("settings")}
+          >
+            <Settings size={15} />
+            <span>Settings</span>
+          </button>
+        </div>
+      </div>
+
+      {settings?.maintenance_mode === 1 && (
+        <div className="maintenance-alert">
+          <AlertTriangle size={18} />
+          <span>
+            Maintenance Mode is currently ON. Customers cannot browse or place
+            orders until you turn it off in Settings.
+          </span>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="panel-message">Loading Admin Control Center...</div>
+      ) : subTab === "overview" && overview ? (
+        <div className="overview-stack">
+          <div className="kpi-grid">
+            <div className="kpi-card">
+              <span className="kpi-label">Total Revenue</span>
+              <strong className="kpi-value">
+                {formatPrice(overview.stats.totalRevenue)}
+              </strong>
+              <span className="muted small">Excludes cancelled orders</span>
+            </div>
+            <div className="kpi-card">
+              <span className="kpi-label">Orders</span>
+              <strong className="kpi-value">{overview.stats.totalOrders}</strong>
+              <span className="muted small">
+                {overview.stats.pendingOrders} pending ·{" "}
+                {overview.stats.deliveredOrders} delivered
+              </span>
+            </div>
+            <div className="kpi-card">
+              <span className="kpi-label">Catalog Products</span>
+              <strong className="kpi-value">
+                {overview.stats.totalProducts}
+              </strong>
+              <span className="muted small">
+                {overview.stats.lowStockCount} low stock ·{" "}
+                {overview.stats.outOfStockCount} out
+              </span>
+            </div>
+            <div className="kpi-card">
+              <span className="kpi-label">Registered Users</span>
+              <strong className="kpi-value">{overview.stats.totalUsers}</strong>
+              <span className="muted small">
+                {overview.stats.activeUsers} active ·{" "}
+                {overview.stats.adminCount} admin
+              </span>
+            </div>
+          </div>
+
+          <div className="overview-panels">
+            <div className="card">
+              <h3>Recent Orders</h3>
+              {overview.recentOrders.length === 0 ? (
+                <p className="muted small">No orders placed yet.</p>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>ID</th>
+                        <th>Customer</th>
+                        <th>Status</th>
+                        <th>Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {overview.recentOrders.map((ord) => (
+                        <tr key={ord.id}>
+                          <td>#{ord.id}</td>
+                          <td>{ord.customer_name}</td>
+                          <td>
+                            <span className={`status-pill status-${ord.status}`}>
+                              {ord.status}
+                            </span>
+                          </td>
+                          <td>{formatPrice(ord.total_amount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="card">
+              <h3>Low Stock Alerts (≤ 5)</h3>
+              {overview.lowStockProducts.length === 0 ? (
+                <p className="muted small">All products have healthy stock.</p>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Product</th>
+                        <th>Stock</th>
+                        <th>Price</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {overview.lowStockProducts.map((p) => (
+                        <tr key={p.id}>
+                          <td>{p.name}</td>
+                          <td className="text-danger">{p.stock}</td>
+                          <td>{formatPrice(p.price)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : subTab === "products" ? (
+        <div className="admin-grid">
+          <form
+            className="card form-stack"
+            onSubmit={(e) => void handleSaveProduct(e)}
+          >
+            <h3>
+              {editingProductId !== null
+                ? `Edit Product #${editingProductId}`
+                : "Add New Product"}
+            </h3>
+
+            <label className="field">
+              <span>Product Name</span>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Wireless Mouse Pro"
+              />
+            </label>
+
+            <label className="field">
+              <span>Category</span>
+              <select
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+              >
+                <option value="">Uncategorized</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="two-col">
+              <label className="field">
+                <span>Price (INR)</span>
+                <input
+                  type="number"
+                  min={1}
+                  step="1"
+                  required
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                />
+              </label>
+
+              <label className="field">
+                <span>Stock</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="1"
+                  required
+                  value={stock}
+                  onChange={(e) => setStock(e.target.value)}
+                />
+              </label>
+            </div>
+
+            <label className="field">
+              <span>Image URL (or select preset below)</span>
+              <input
+                type="text"
+                required
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="/images/headphones.svg or https://..."
+              />
+            </label>
+
+            <label className="field">
+              <span>Preset Artwork</span>
+              <select
+                value={IMAGE_PRESETS.includes(imageUrl) ? imageUrl : ""}
+                onChange={(e) => {
+                  if (e.target.value) setImageUrl(e.target.value);
+                }}
+              >
+                <option value="">Custom URL</option>
+                {IMAGE_PRESETS.map((img) => (
+                  <option key={img} value={img}>
+                    {img.replace("/images/", "")}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="field">
+              <span>Description</span>
+              <textarea
+                rows={3}
+                required
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Describe key specs and materials..."
+              />
+            </label>
+
+            <label className="checkbox-field">
+              <input
+                type="checkbox"
+                checked={featured}
+                onChange={(e) => setFeatured(e.target.checked)}
+              />
+              <span>Mark as featured product</span>
+            </label>
+
+            <div className="form-actions">
+              <button type="submit" className="btn btn-primary">
+                <Plus size={16} />
+                <span>
+                  {editingProductId !== null
+                    ? "Update Product"
+                    : "Create Product"}
+                </span>
+              </button>
+              {editingProductId !== null && (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={resetProductForm}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          </form>
+
+          <div className="card table-card">
+            <div className="table-head-row">
+              <h3>Inventory ({filteredProducts.length})</h3>
+              <input
+                type="search"
+                className="compact-search"
+                placeholder="Filter products..."
+                value={productSearch}
+                onChange={(e) => setProductSearch(e.target.value)}
+              />
+            </div>
+
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th>Category</th>
+                    <th>Price</th>
+                    <th>Stock</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredProducts.map((product) => (
+                    <tr key={product.id}>
+                      <td>
+                        <div className="table-product">
+                          <img src={product.image_url} alt={product.name} />
+                          <span>{product.name}</span>
+                        </div>
+                      </td>
+                      <td>{product.category_name ?? "—"}</td>
+                      <td>{formatPrice(product.price)}</td>
+                      <td>
+                        <div className="stock-stepper">
+                          <button
+                            type="button"
+                            onClick={() => void handleQuickStock(product, -1)}
+                          >
+                            −
+                          </button>
+                          <span>{product.stock}</span>
+                          <button
+                            type="button"
+                            onClick={() => void handleQuickStock(product, 1)}
+                          >
+                            +
+                          </button>
+                        </div>
+                      </td>
+                      <td>
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => startEditProduct(product)}
+                            title="Edit product"
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn text-danger"
+                            onClick={() => void handleDeleteProduct(product.id)}
+                            title="Delete product"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : subTab === "categories" ? (
+        <div className="admin-grid">
+          <form
+            className="card form-stack"
+            onSubmit={(e) => void handleSaveCategory(e)}
+          >
+            <h3>
+              {editingCategoryId !== null
+                ? `Edit Category #${editingCategoryId}`
+                : "Add Category"}
+            </h3>
+
+            <label className="field">
+              <span>Category Name</span>
+              <input
+                type="text"
+                required
+                value={catName}
+                onChange={(e) => setCatName(e.target.value)}
+                placeholder="Smart Home"
+              />
+            </label>
+
+            <label className="field">
+              <span>Description</span>
+              <textarea
+                rows={3}
+                value={catDesc}
+                onChange={(e) => setCatDesc(e.target.value)}
+                placeholder="Optional short description"
+              />
+            </label>
+
+            <div className="form-actions">
+              <button type="submit" className="btn btn-primary">
+                <Plus size={16} />
+                <span>
+                  {editingCategoryId !== null
+                    ? "Update Category"
+                    : "Create Category"}
+                </span>
+              </button>
+              {editingCategoryId !== null && (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={resetCategoryForm}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          </form>
+
+          <div className="card table-card">
+            <h3>All Categories</h3>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Slug</th>
+                    <th>Products</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {categories.map((cat) => (
+                    <tr key={cat.id}>
+                      <td>
+                        <strong>{cat.name}</strong>
+                        {cat.description && (
+                          <div className="muted small">{cat.description}</div>
+                        )}
+                      </td>
+                      <td>
+                        <code>{cat.slug}</code>
+                      </td>
+                      <td>{cat.productCount}</td>
+                      <td>
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => startEditCategory(cat)}
+                            title="Edit category"
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn text-danger"
+                            onClick={() => void handleDeleteCategory(cat.id)}
+                            title="Delete category"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : subTab === "orders" ? (
+        <div className="orders-grid">
+          <div className="category-pills">
+            {["all", ...ORDER_STATUSES].map((status) => (
+              <button
+                key={status}
+                type="button"
+                className={`pill ${orderStatusFilter === status ? "active" : ""}`}
+                onClick={() => setOrderStatusFilter(status)}
+              >
+                {status === "all" ? `All (${orders.length})` : status}
+              </button>
+            ))}
+          </div>
+
+          {filteredOrders.length === 0 ? (
+            <div className="empty-card">No orders match this filter.</div>
+          ) : (
+            filteredOrders.map((order) => (
+              <article key={order.id} className="order-card">
+                <div className="order-header">
+                  <div>
+                    <strong>
+                      Order #{order.id} —{" "}
+                      {order.customer_name ?? order.shipping_name}
+                    </strong>
+                    <span className="muted">
+                      {order.customer_email} · {formatDate(order.created_at)}
+                    </span>
+                  </div>
+
+                  <div className="row-actions">
+                    <select
+                      className="status-select"
+                      value={order.status}
+                      onChange={(e) =>
+                        void handleOrderStatusChange(
+                          order.id,
+                          e.target.value as OrderStatus
+                        )
+                      }
+                    >
+                      {ORDER_STATUSES.map((status) => (
+                        <option key={status} value={status}>
+                          {status}
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      type="button"
+                      className="icon-btn text-danger"
+                      onClick={() => void handleDeleteOrder(order.id)}
+                      title="Delete order"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                </div>
+
+                <ul className="order-items">
+                  {order.items.map((item) => (
+                    <li key={item.id}>
+                      <span>
+                        {item.product_name} × {item.quantity}
+                      </span>
+                      <span>
+                        {formatPrice(item.unit_price * item.quantity)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="order-footer">
+                  <div className="muted small">
+                    {order.shipping_phone} · {order.shipping_address} (
+                    {order.payment_method.toUpperCase()})
+                  </div>
+                  <strong>{formatPrice(order.total_amount)}</strong>
+                </div>
+              </article>
+            ))
+          )}
+        </div>
+      ) : subTab === "users" ? (
+        <div className="card table-card">
+          <h3>User & Role Control</h3>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Orders</th>
+                  <th>Total Spent</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.map((u) => {
+                  const isSelf = currentUser?.id === u.id;
+                  return (
+                    <tr key={u.id}>
+                      <td>
+                        <strong>{u.name}</strong>
+                        <div className="muted small">{u.email}</div>
+                      </td>
+                      <td>
+                        <select
+                          className="status-select"
+                          value={u.role}
+                          disabled={isSelf}
+                          onChange={(e) =>
+                            void handleUserUpdate(u.id, {
+                              role: e.target.value as UserRole,
+                            })
+                          }
+                        >
+                          <option value="customer">customer</option>
+                          <option value="admin">admin</option>
+                        </select>
+                      </td>
+                      <td>
+                        <span
+                          className={`status-pill ${
+                            u.is_active === 1
+                              ? "status-delivered"
+                              : "status-cancelled"
+                          }`}
+                        >
+                          {u.is_active === 1 ? "active" : "blocked"}
+                        </span>
+                      </td>
+                      <td>{u.orderCount}</td>
+                      <td>{formatPrice(u.totalSpent)}</td>
+                      <td>
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-xs"
+                            disabled={isSelf}
+                            onClick={() =>
+                              void handleUserUpdate(u.id, {
+                                is_active: u.is_active !== 1,
+                              })
+                            }
+                          >
+                            {u.is_active === 1 ? "Block" : "Unblock"}
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn text-danger"
+                            disabled={isSelf}
+                            onClick={() => void handleDeleteUser(u.id)}
+                            title={
+                              isSelf
+                                ? "Cannot delete active admin"
+                                : "Delete user"
+                            }
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : subTab === "support" ? null : (
+        <form
+          className="card form-stack settings-form"
+          onSubmit={(e) => void handleSaveSettings(e)}
+        >
+          <h3>Store-Wide Control & Settings</h3>
+
+          <label className="field">
+            <span>Store Name</span>
+            <input
+              type="text"
+              required
+              value={storeName}
+              onChange={(e) => setStoreName(e.target.value)}
+            />
+          </label>
+
+          <label className="field">
+            <span>Homepage Hero Title</span>
+            <input
+              type="text"
+              required
+              value={heroTitle}
+              onChange={(e) => setHeroTitle(e.target.value)}
+            />
+          </label>
+
+          <label className="field">
+            <span>Homepage Hero Subtitle</span>
+            <textarea
+              rows={2}
+              required
+              value={heroSubtitle}
+              onChange={(e) => setHeroSubtitle(e.target.value)}
+            />
+          </label>
+
+          <div className="two-col">
+            <label className="field">
+              <span>Standard Shipping Fee (INR)</span>
+              <input
+                type="number"
+                min={0}
+                step="1"
+                required
+                value={shippingFee}
+                onChange={(e) => setShippingFee(e.target.value)}
+              />
+            </label>
+
+            <label className="field">
+              <span>Free Shipping Above (INR)</span>
+              <input
+                type="number"
+                min={0}
+                step="1"
+                required
+                value={freeShippingAbove}
+                onChange={(e) => setFreeShippingAbove(e.target.value)}
+              />
+            </label>
+          </div>
+
+          <label className="checkbox-field">
+            <input
+              type="checkbox"
+              checked={allowRegistration}
+              onChange={(e) => setAllowRegistration(e.target.checked)}
+            />
+            <span>Allow new customer account registration</span>
+          </label>
+
+          <label className="checkbox-field">
+            <input
+              type="checkbox"
+              checked={maintenanceMode}
+              onChange={(e) => setMaintenanceMode(e.target.checked)}
+            />
+            <span>Enable Maintenance Mode (pauses customer storefront & checkout)</span>
+          </label>
+
+          <div className="form-actions">
+            <button type="submit" className="btn btn-primary">
+              Save Store Settings
+            </button>
+          </div>
+        </form>
+      )}
+
+      {!loading && subTab === "support" && (
+        <AdminSupportTab
+          onUnreadCountChange={setSupportUnread}
+          onNotify={onNotify}
+        />
+      )}
+    </section>
+  );
+}
