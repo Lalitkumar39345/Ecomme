@@ -1,5 +1,5 @@
-import { AlertTriangle } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api } from "./api/client";
 import { AdminPanel } from "./components/AdminPanel";
@@ -16,6 +16,7 @@ import { useAuth } from "./context/AuthContext";
 import { useCart } from "./context/CartContext";
 import { useWishlist } from "./context/WishlistContext";
 import { AdminLoginPage } from "./pages/AdminLoginPage";
+import { getDefaultVariantLabel } from "./utils/variants";
 import { OAuthCallbackPage } from "./pages/OAuthCallbackPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { UserLoginPage } from "./pages/UserLoginPage";
@@ -35,8 +36,10 @@ export default function App() {
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [sortBy, setSortBy] = useState<string>("featured");
+  const [currentPage, setCurrentPage] = useState<number>(1);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const catalogTopRef = useRef<HTMLElement | null>(null);
 
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [cartOpen, setCartOpen] = useState<boolean>(false);
@@ -112,18 +115,11 @@ export default function App() {
     quantity = 1,
     selectedVariant?: string | null
   ): void {
-    let defaultVariant = selectedVariant ?? null;
-    if (defaultVariant === null && product.variants) {
-      try {
-        const parsed = JSON.parse(product.variants) as string[];
-        if (Array.isArray(parsed) && parsed[0]) {
-          defaultVariant = parsed[0];
-        }
-      } catch {
-        // ignore invalid variants
-      }
-    }
-    addToCart(product, quantity, defaultVariant);
+    const resolvedVariant =
+      selectedVariant !== undefined && selectedVariant !== null
+        ? selectedVariant
+        : getDefaultVariantLabel(product);
+    addToCart(product, quantity, resolvedVariant);
     showToast(`${product.name} added to cart.`);
   }
 
@@ -163,6 +159,24 @@ export default function App() {
     }
   }
 
+  const PRODUCTS_PER_PAGE = 20;
+  const totalPages = Math.max(1, Math.ceil(products.length / PRODUCTS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedCategory, sortBy]);
+
+  const paginatedProducts = useMemo(() => {
+    const start = (safePage - 1) * PRODUCTS_PER_PAGE;
+    return products.slice(start, start + PRODUCTS_PER_PAGE);
+  }, [products, safePage]);
+
+  const handlePageChange = useCallback((page: number) => {
+    setCurrentPage(page);
+    catalogTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+
   const storeName = settings?.store_name ?? "Ecomme";
   const isMaintenanceBlocked =
     settings?.maintenance_mode === 1 && user?.role !== "admin";
@@ -183,7 +197,6 @@ export default function App() {
     <>
       <section className="hero">
         <div>
-          <span className="hero-eyebrow">TypeScript + Node.js + MySQL</span>
           <h1>
             {settings?.hero_title ??
               "Curated everyday essentials, built for modern living."}
@@ -200,7 +213,7 @@ export default function App() {
         onSelectCategory={setSelectedCategory}
       />
 
-      <section className="toolbar">
+      <section ref={catalogTopRef} className="toolbar">
         <div className="category-pills">
           <button
             type="button"
@@ -243,18 +256,77 @@ export default function App() {
           <p>Try clearing your search filter or choosing another category.</p>
         </div>
       ) : (
-        <section className="product-grid">
-          {products.map((product) => (
-            <ProductCard
-              key={product.id}
-              product={product}
-              isWishlisted={savedIds.has(product.id)}
-              onToggleWishlist={(p) => void handleToggleWishlist(p)}
-              onSelect={setSelectedProduct}
-              onAddToCart={(p) => handleAddToCart(p, 1)}
-            />
-          ))}
-        </section>
+        <>
+          <div className="catalog-meta-bar">
+            <span className="muted small">
+              Showing{" "}
+              <strong>
+                {(safePage - 1) * PRODUCTS_PER_PAGE + 1}–
+                {Math.min(safePage * PRODUCTS_PER_PAGE, products.length)}
+              </strong>{" "}
+              of <strong>{products.length}</strong> products
+            </span>
+            {totalPages > 1 && (
+              <span className="muted small">
+                Page {safePage} of {totalPages}
+              </span>
+            )}
+          </div>
+
+          <section className="product-grid">
+            {paginatedProducts.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                isWishlisted={savedIds.has(product.id)}
+                onToggleWishlist={(p) => void handleToggleWishlist(p)}
+                onSelect={setSelectedProduct}
+                onAddToCart={(p, variant) => handleAddToCart(p, 1, variant)}
+              />
+            ))}
+          </section>
+
+          {totalPages > 1 && (
+            <nav className="pagination-bar" aria-label="Product pagination">
+              <button
+                type="button"
+                className="pagination-btn"
+                disabled={safePage <= 1}
+                onClick={() => handlePageChange(safePage - 1)}
+              >
+                <ChevronLeft size={16} />
+                <span>Prev</span>
+              </button>
+
+              <div className="pagination-pages">
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map(
+                  (page) => (
+                    <button
+                      key={page}
+                      type="button"
+                      className={`pagination-num ${
+                        page === safePage ? "active" : ""
+                      }`}
+                      onClick={() => handlePageChange(page)}
+                    >
+                      {page}
+                    </button>
+                  )
+                )}
+              </div>
+
+              <button
+                type="button"
+                className="pagination-btn"
+                disabled={safePage >= totalPages}
+                onClick={() => handlePageChange(safePage + 1)}
+              >
+                <span>Next</span>
+                <ChevronRight size={16} />
+              </button>
+            </nav>
+          )}
+        </>
       )}
     </>
   );
@@ -347,7 +419,7 @@ export default function App() {
                   ) : user ? (
                     <WishlistPage
                       onSelectProduct={setSelectedProduct}
-                      onAddToCart={(p) => handleAddToCart(p, 1)}
+                      onAddToCart={(p, variant) => handleAddToCart(p, 1, variant)}
                       onToggleWishlist={(p) => void handleToggleWishlist(p)}
                     />
                   ) : (
@@ -407,15 +479,8 @@ export default function App() {
           <footer className="site-footer">
             <div className="container footer-inner">
               <span className="muted small">
-                {storeName} · TypeScript + Node.js + MySQL
+                {storeName} all rights reserved 2027
               </span>
-              <div className="footer-links">
-                {location.pathname === "/admin/login" ? (
-                  <Link to="/admin/login">Admin Portal</Link>
-                ) : (
-                  <Link to="/login">Customer Login</Link>
-                )}
-              </div>
             </div>
           </footer>
         </div>

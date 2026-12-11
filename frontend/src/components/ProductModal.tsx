@@ -4,6 +4,13 @@ import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import type { Product, ProductReview } from "../types";
 import { formatDate, formatPrice } from "../utils/format";
+import {
+  computeVariantUnitPrice,
+  formatVariantLabel,
+  getColorHex,
+  parseJsonStringArray,
+  useColorizedProductImage,
+} from "../utils/variants";
 
 interface ProductModalProps {
   product: Product;
@@ -16,18 +23,6 @@ interface ProductModalProps {
     selectedVariant?: string | null
   ) => void;
   onReviewChanged?: () => void;
-}
-
-function parseJsonStringArray(raw?: string | null): string[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed)
-      ? parsed.filter((x): x is string => typeof x === "string" && x.trim() !== "")
-      : [];
-  } catch {
-    return [];
-  }
 }
 
 export function ProductModal({
@@ -47,14 +42,28 @@ export function ProductModal({
     return all;
   }, [product.image_url, product.gallery_urls]);
 
+  const colors = useMemo(
+    () => parseJsonStringArray(product.colors),
+    [product.colors]
+  );
+  const sizes = useMemo(
+    () => parseJsonStringArray(product.sizes),
+    [product.sizes]
+  );
   const variants = useMemo(
     () => parseJsonStringArray(product.variants),
     [product.variants]
   );
 
   const [activeImage, setActiveImage] = useState(product.image_url);
+  const [selectedColor, setSelectedColor] = useState<string | null>(
+    colors[0] ?? null
+  );
+  const [selectedSize, setSelectedSize] = useState<string | null>(
+    sizes[0] ?? null
+  );
   const [selectedVariant, setSelectedVariant] = useState<string | null>(
-    variants[0] ?? null
+    colors.length === 0 && sizes.length === 0 ? variants[0] ?? null : null
   );
 
   const [reviews, setReviews] = useState<ProductReview[]>([]);
@@ -68,9 +77,26 @@ export function ProductModal({
 
   useEffect(() => {
     setActiveImage(product.image_url);
-    setSelectedVariant(variants[0] ?? null);
+    setSelectedColor(colors[0] ?? null);
+    setSelectedSize(sizes[0] ?? null);
+    setSelectedVariant(
+      colors.length === 0 && sizes.length === 0 ? variants[0] ?? null : null
+    );
     setQuantity(1);
-  }, [product, variants]);
+  }, [product, colors, sizes, variants]);
+
+  const combinedSelection = formatVariantLabel({
+    color: selectedColor,
+    size: selectedSize,
+    variant: selectedVariant,
+  });
+
+  const activePrice = computeVariantUnitPrice(
+    Number(product.price),
+    sizes,
+    selectedSize
+  );
+  const displayImage = useColorizedProductImage(activeImage, selectedColor);
 
   useEffect(() => {
     setLoadingReviews(true);
@@ -133,7 +159,16 @@ export function ProductModal({
         <div className="product-detail-grid">
           <div className="product-gallery-col">
             <div className="product-detail-image">
-              <img src={activeImage} alt={product.name} />
+              <img src={displayImage} alt={product.name} />
+              {selectedColor && (
+                <span className="detail-color-tag">
+                  <span
+                    className="swatch-dot"
+                    style={{ backgroundColor: getColorHex(selectedColor) }}
+                  />
+                  <span>{selectedColor}</span>
+                </span>
+              )}
             </div>
 
             {galleryImages.length > 1 && (
@@ -169,10 +204,63 @@ export function ProductModal({
             </div>
 
             <h2>{product.name}</h2>
-            <p className="detail-price">{formatPrice(product.price)}</p>
+            <div className="detail-price-row">
+              <p className="detail-price">{formatPrice(activePrice)}</p>
+              {selectedSize && (
+                <span className="detail-size-tag">{selectedSize}</span>
+              )}
+            </div>
             <p className="detail-desc">{product.description}</p>
 
-            {variants.length > 0 && (
+            {colors.length > 0 && (
+              <div className="variant-picker">
+                <span className="muted small">
+                  Color: <strong className="text-dark">{selectedColor}</strong>
+                </span>
+                <div className="color-swatch-list">
+                  {colors.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      className={`color-swatch-chip ${
+                        selectedColor === color ? "active" : ""
+                      }`}
+                      onClick={() => setSelectedColor(color)}
+                    >
+                      <span
+                        className="swatch-dot"
+                        style={{ backgroundColor: getColorHex(color) }}
+                      />
+                      <span>{color}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {sizes.length > 0 && (
+              <div className="variant-picker">
+                <span className="muted small">
+                  Size: <strong className="text-dark">{selectedSize}</strong>
+                </span>
+                <div className="variant-chips">
+                  {sizes.map((size) => (
+                    <button
+                      key={size}
+                      type="button"
+                      className={`variant-chip ${
+                        selectedSize === size ? "active" : ""
+                      }`}
+                      onClick={() => setSelectedSize(size)}
+                    >
+                      {size}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {colors.length === 0 && sizes.length === 0 && variants.length > 0 && (
               <div className="variant-picker">
                 <span className="muted small">Select Variant:</span>
                 <div className="variant-chips">
@@ -227,7 +315,7 @@ export function ProductModal({
                     type="button"
                     className="btn btn-primary"
                     onClick={() => {
-                      onAddToCart(product, quantity, selectedVariant);
+                      onAddToCart(product, quantity, combinedSelection);
                       onClose();
                     }}
                   >

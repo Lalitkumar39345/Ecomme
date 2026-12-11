@@ -74,6 +74,68 @@ export async function validateCouponForSubtotal(
   return { coupon, discountAmount: discount };
 }
 
+export function parseSizesJson(sizesInput?: string | string[] | null): string[] {
+  if (!sizesInput) return [];
+  if (Array.isArray(sizesInput)) {
+    return sizesInput.map((s) => String(s).trim()).filter(Boolean);
+  }
+  try {
+    const parsed = JSON.parse(sizesInput) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === "string" && x.trim() !== "")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function computeVariantUnitPrice(
+  basePrice: number,
+  sizesInput?: string | string[] | null,
+  selectedVariantOrSize?: string | null
+): number {
+  const cleanBase = Number(basePrice);
+  if (!Number.isFinite(cleanBase) || cleanBase <= 0 || !selectedVariantOrSize) {
+    return cleanBase;
+  }
+
+  const sizes = parseSizesJson(sizesInput);
+  if (sizes.length <= 1) return cleanBase;
+
+  const tokens = selectedVariantOrSize
+    .split(/·|\||\/|,/)
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean);
+
+  let matchedIndex = -1;
+  for (let i = tokens.length - 1; i >= 0; i -= 1) {
+    const idx = sizes.findIndex((s) => s.toLowerCase() === tokens[i]);
+    if (idx !== -1) {
+      matchedIndex = idx;
+      break;
+    }
+  }
+
+  if (matchedIndex <= 0) return cleanBase;
+
+  const joined = sizes.join(" ").toLowerCase();
+  let stepRate = 0.12;
+  if (/(gb|tb|inch|mah)/.test(joined)) {
+    stepRate = 0.18;
+  } else if (/(^|\s)(xs|s|m|l|xl|xxl|uk\s*\d+)(\s|$)/.test(joined)) {
+    stepRate = 0.04;
+  }
+
+  const rawPrice = cleanBase * (1 + matchedIndex * stepRate);
+  if (cleanBase % 100 === 99 && rawPrice >= 199) {
+    return Math.round((rawPrice + 1) / 100) * 100 - 1;
+  }
+  if (cleanBase % 10 === 9 && rawPrice >= 49) {
+    return Math.round((rawPrice + 1) / 50) * 50 - 1;
+  }
+  return Math.round(rawPrice);
+}
+
 export function calculateShippingFee(
   subtotalAfterDiscount: number,
   settings?: SettingShippingRow

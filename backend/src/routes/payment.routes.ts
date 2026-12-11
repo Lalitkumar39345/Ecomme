@@ -7,6 +7,7 @@ import { authenticate } from "../middleware/auth.js";
 import { asyncHandler, HttpError } from "../middleware/errorHandler.js";
 import {
   calculateShippingFee,
+  computeVariantUnitPrice,
   validateCouponForSubtotal,
   type SettingShippingRow,
 } from "../services/pricing.js";
@@ -17,6 +18,7 @@ interface ProductPriceRow extends RowDataPacket {
   name: string;
   price: number;
   stock: number;
+  sizes: string | null;
 }
 
 const router = Router();
@@ -33,7 +35,11 @@ router.post(
   "/create-intent",
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { items, couponCode } = req.body as {
-      items?: Array<{ productId: number; quantity: number }>;
+      items?: Array<{
+        productId: number;
+        quantity: number;
+        selectedVariant?: string | null;
+      }>;
       couponCode?: string;
     };
 
@@ -41,6 +47,11 @@ router.post(
       throw new HttpError(400, "Cart items are required");
     }
 
+    const normalizedEntries: Array<{
+      productId: number;
+      quantity: number;
+      selectedVariant: string | null;
+    }> = [];
     const qtyByProduct = new Map<number, number>();
     for (const item of items) {
       const pid = Number(item.productId);
@@ -48,25 +59,37 @@ router.post(
       if (!Number.isInteger(pid) || pid <= 0 || !Number.isInteger(qty) || qty <= 0) {
         throw new HttpError(400, "Invalid cart item");
       }
+      normalizedEntries.push({
+        productId: pid,
+        quantity: qty,
+        selectedVariant: item.selectedVariant?.trim() || null,
+      });
       qtyByProduct.set(pid, (qtyByProduct.get(pid) ?? 0) + qty);
     }
 
     const productIds = Array.from(qtyByProduct.keys());
     const placeholders = productIds.map(() => "?").join(",");
     const [products] = await pool.query<ProductPriceRow[]>(
-      `SELECT id, name, price, stock FROM products WHERE id IN (${placeholders})`,
+      `SELECT id, name, price, stock, sizes FROM products WHERE id IN (${placeholders})`,
       productIds
     );
 
     const productMap = new Map(products.map((p) => [p.id, p]));
-    let subtotal = 0;
     for (const [pid, qty] of qtyByProduct.entries()) {
       const p = productMap.get(pid);
       if (!p) throw new HttpError(404, `Product #${pid} not found`);
       if (p.stock < qty) {
         throw new HttpError(400, `Insufficient stock for ${p.name}`);
       }
-      subtotal += Number(p.price) * qty;
+    }
+
+    let subtotal = 0;
+    for (const entry of normalizedEntries) {
+      const p = productMap.get(entry.productId);
+      if (!p) continue;
+      subtotal +=
+        computeVariantUnitPrice(Number(p.price), p.sizes, entry.selectedVariant) *
+        entry.quantity;
     }
 
     let discountAmount = 0;

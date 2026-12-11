@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import type { CartItem, Product } from "../types";
+import { computeVariantUnitPrice } from "../utils/variants";
 
 const CART_KEY = "ecomme_cart_v1";
 
@@ -133,7 +134,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const subtotal = useMemo(
     () =>
       items.reduce(
-        (sum, item) => sum + Number(item.product.price) * item.quantity,
+        (sum, item) =>
+          sum +
+          computeVariantUnitPrice(
+            Number(item.product.price),
+            item.product.sizes,
+            item.selectedVariant
+          ) *
+            item.quantity,
         0
       ),
     [items]

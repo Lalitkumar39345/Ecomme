@@ -12,6 +12,7 @@ import {
 import { useCart } from "../context/CartContext";
 import type { StoreSettings } from "../types";
 import { formatPrice } from "../utils/format";
+import { computeVariantUnitPrice } from "../utils/variants";
 
 interface CartDrawerProps {
   open: boolean;
@@ -144,7 +145,12 @@ export function CartDrawer({
           ) : (
             <ul className="cart-list">
               {items.map(({ product, quantity, selectedVariant }) => {
-                const lineTotal = Number(product.price) * quantity;
+                const unitPrice = computeVariantUnitPrice(
+                  Number(product.price),
+                  product.sizes,
+                  selectedVariant
+                );
+                const lineTotal = unitPrice * quantity;
                 const atMaxStock = quantity >= product.stock;
 
                 return (
@@ -180,7 +186,7 @@ export function CartDrawer({
                           <span className="variant-badge">{selectedVariant}</span>
                         )}
                         <span className="cart-unit-price">
-                          {formatPrice(product.price)} each
+                          {formatPrice(unitPrice)} each
                         </span>
                         {product.stock > 0 && product.stock <= 5 && (
                           <span className="cart-low-stock">

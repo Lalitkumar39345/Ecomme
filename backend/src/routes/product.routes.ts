@@ -54,6 +54,8 @@ interface ProductRow extends RowDataPacket {
   image_url: string;
   gallery_urls: string | null;
   variants: string | null;
+  colors: string | null;
+  sizes: string | null;
   featured: number;
   avgRating: number;
   reviewCount: number;
@@ -100,6 +102,8 @@ const PRODUCT_SELECT = `
     p.image_url,
     p.gallery_urls,
     p.variants,
+    p.colors,
+    p.sizes,
     p.featured,
     p.created_at,
     COALESCE((SELECT ROUND(AVG(r.rating), 1) FROM product_reviews r WHERE r.product_id = p.id), 0) AS avgRating,
@@ -314,6 +318,8 @@ router.post(
       image_url,
       gallery_urls,
       variants,
+      colors,
+      sizes,
       featured,
     } = req.body as {
       name?: string;
@@ -324,6 +330,8 @@ router.post(
       image_url?: string;
       gallery_urls?: string[];
       variants?: string[];
+      colors?: string[];
+      sizes?: string[];
       featured?: boolean;
     };
 
@@ -351,11 +359,13 @@ router.post(
     const imageUrl = image_url?.trim() || "/images/headphones.svg";
     const galleryJson = normalizeJsonArray(gallery_urls);
     const variantsJson = normalizeJsonArray(variants);
+    const colorsJson = normalizeJsonArray(colors);
+    const sizesJson = normalizeJsonArray(sizes);
 
     const [result] = await pool.query<ResultSetHeader>(
       `INSERT INTO products
-        (category_id, name, slug, description, price, stock, image_url, gallery_urls, variants, featured)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (category_id, name, slug, description, price, stock, image_url, gallery_urls, variants, colors, sizes, featured)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         category_id ?? null,
         trimmedName,
@@ -366,6 +376,8 @@ router.post(
         imageUrl,
         galleryJson,
         variantsJson,
+        colorsJson,
+        sizesJson,
         featured ? 1 : 0,
       ]
     );
@@ -398,6 +410,8 @@ router.put(
       image_url,
       gallery_urls,
       variants,
+      colors,
+      sizes,
       featured,
     } = req.body as {
       name?: string;
@@ -408,6 +422,8 @@ router.put(
       image_url?: string;
       gallery_urls?: string[];
       variants?: string[];
+      colors?: string[];
+      sizes?: string[];
       featured?: boolean;
     };
 
@@ -439,6 +455,14 @@ router.put(
       variants !== undefined
         ? normalizeJsonArray(variants)
         : existing.variants;
+    const nextColors =
+      colors !== undefined
+        ? normalizeJsonArray(colors)
+        : existing.colors;
+    const nextSizes =
+      sizes !== undefined
+        ? normalizeJsonArray(sizes)
+        : existing.sizes;
     const nextFeatured =
       featured !== undefined ? (featured ? 1 : 0) : existing.featured;
 
@@ -455,7 +479,7 @@ router.put(
 
     await pool.query(
       `UPDATE products
-       SET category_id = ?, name = ?, description = ?, price = ?, stock = ?, image_url = ?, gallery_urls = ?, variants = ?, featured = ?
+       SET category_id = ?, name = ?, description = ?, price = ?, stock = ?, image_url = ?, gallery_urls = ?, variants = ?, colors = ?, sizes = ?, featured = ?
        WHERE id = ?`,
       [
         nextCategoryId,
@@ -466,6 +490,8 @@ router.put(
         nextImage,
         nextGallery,
         nextVariants,
+        nextColors,
+        nextSizes,
         nextFeatured,
         id,
       ]

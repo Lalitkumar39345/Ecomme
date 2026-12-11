@@ -245,6 +245,12 @@ export async function ensureSchemaAndSeed(): Promise<void> {
     "ALTER TABLE products ADD COLUMN IF NOT EXISTS variants TEXT NULL AFTER gallery_urls"
   );
   await pool.query(
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS colors TEXT NULL AFTER variants"
+  );
+  await pool.query(
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS sizes TEXT NULL AFTER colors"
+  );
+  await pool.query(
     "ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount_amount DECIMAL(10, 2) NOT NULL DEFAULT 0 AFTER total_amount"
   );
   await pool.query(

@@ -130,6 +130,7 @@ export function CheckoutModal({
         items: items.map((i) => ({
           productId: i.product.id,
           quantity: i.quantity,
+          selectedVariant: i.selectedVariant ?? null,
         })),
         couponCode: appliedCoupon?.code,
       });

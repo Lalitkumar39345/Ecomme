@@ -38,6 +38,7 @@ import type {
 } from "../types";
 import { formatDate, formatPrice } from "../utils/format";
 import { DEFAULT_PROMOS, parsePromoBanners } from "../utils/promos";
+import { parseJsonStringArray } from "../utils/variants";
 
 interface AdminPanelProps {
   categories: Category[];
@@ -50,13 +51,29 @@ interface AdminPanelProps {
 
 const IMAGE_PRESETS = [
   "/images/headphones.svg",
+  "/images/earbuds.svg",
+  "/images/speaker.svg",
   "/images/smartwatch.svg",
   "/images/keyboard.svg",
+  "/images/mouse.svg",
+  "/images/powerbank.svg",
+  "/images/tablet.svg",
+  "/images/webcam.svg",
+  "/images/monitor.svg",
   "/images/sneakers.svg",
   "/images/overshirt.svg",
+  "/images/hoodie.svg",
+  "/images/jacket.svg",
+  "/images/tshirt.svg",
+  "/images/sunglasses.svg",
   "/images/lamp.svg",
   "/images/coffee-set.svg",
+  "/images/kettle.svg",
+  "/images/chair.svg",
   "/images/backpack.svg",
+  "/images/bottle.svg",
+  "/images/wallet.svg",
+  "/images/notebook.svg",
 ];
 
 const ORDER_STATUSES: OrderStatus[] = [
@@ -104,6 +121,8 @@ export function AdminPanel({
     IMAGE_PRESETS[0] ?? "/images/headphones.svg"
   );
   const [galleryInput, setGalleryInput] = useState("");
+  const [colorsInput, setColorsInput] = useState("");
+  const [sizesInput, setSizesInput] = useState("");
   const [variantsInput, setVariantsInput] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
   const [featured, setFeatured] = useState(false);
@@ -227,6 +246,8 @@ export function AdminPanel({
     setCategoryId(categories[0] ? String(categories[0].id) : "");
     setImageUrl(IMAGE_PRESETS[0] ?? "/images/headphones.svg");
     setGalleryInput("");
+    setColorsInput("");
+    setSizesInput("");
     setVariantsInput("");
     setFeatured(false);
   }
@@ -239,22 +260,10 @@ export function AdminPanel({
     setStock(String(product.stock));
     setCategoryId(product.category_id ? String(product.category_id) : "");
     setImageUrl(product.image_url);
-    try {
-      const g = product.gallery_urls
-        ? (JSON.parse(product.gallery_urls) as string[])
-        : [];
-      setGalleryInput(Array.isArray(g) ? g.join(", ") : "");
-    } catch {
-      setGalleryInput("");
-    }
-    try {
-      const v = product.variants
-        ? (JSON.parse(product.variants) as string[])
-        : [];
-      setVariantsInput(Array.isArray(v) ? v.join(", ") : "");
-    } catch {
-      setVariantsInput("");
-    }
+    setGalleryInput(parseJsonStringArray(product.gallery_urls).join(", "));
+    setColorsInput(parseJsonStringArray(product.colors).join(", "));
+    setSizesInput(parseJsonStringArray(product.sizes).join(", "));
+    setVariantsInput(parseJsonStringArray(product.variants).join(", "));
     setFeatured(product.featured === 1);
     setSubTab("products");
   }
@@ -281,6 +290,14 @@ export function AdminPanel({
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
+    const colors = colorsInput
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const sizes = sizesInput
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
     const variants = variantsInput
       .split(",")
       .map((s) => s.trim())
@@ -294,6 +311,8 @@ export function AdminPanel({
       category_id: categoryId ? Number(categoryId) : null,
       image_url: imageUrl,
       gallery_urls,
+      colors,
+      sizes,
       variants,
       featured,
     };
@@ -920,13 +939,35 @@ export function AdminPanel({
               />
             </label>
 
+            <div className="two-col">
+              <label className="field">
+                <span>Colors (comma-separated)</span>
+                <input
+                  type="text"
+                  value={colorsInput}
+                  onChange={(e) => setColorsInput(e.target.value)}
+                  placeholder="Jet Black, Midnight Blue, Silver"
+                />
+              </label>
+
+              <label className="field">
+                <span>Sizes (comma-separated)</span>
+                <input
+                  type="text"
+                  value={sizesInput}
+                  onChange={(e) => setSizesInput(e.target.value)}
+                  placeholder="S, M, L, XL or UK 7, UK 8, UK 9"
+                />
+              </label>
+            </div>
+
             <label className="field">
-              <span>Variants / Sizes / Colors (comma-separated)</span>
+              <span>Extra Variants (optional, comma-separated)</span>
               <input
                 type="text"
                 value={variantsInput}
                 onChange={(e) => setVariantsInput(e.target.value)}
-                placeholder="Black, Silver, Blue (or S, M, L)"
+                placeholder="Standard, Gift Box"
               />
             </label>
 

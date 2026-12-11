@@ -282,7 +282,11 @@ export const api = {
 
   payments: {
     createIntent: (payload: {
-      items: Array<{ productId: number; quantity: number }>;
+      items: Array<{
+        productId: number;
+        quantity: number;
+        selectedVariant?: string | null;
+      }>;
       couponCode?: string;
     }) =>
       request<PaymentIntentResponse>("/payments/create-intent", {

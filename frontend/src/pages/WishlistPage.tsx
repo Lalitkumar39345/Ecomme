@@ -6,7 +6,7 @@ import type { Product } from "../types";
 
 interface WishlistPageProps {
   onSelectProduct: (product: Product) => void;
-  onAddToCart: (product: Product) => void;
+  onAddToCart: (product: Product, selectedVariant?: string | null) => void;
   onToggleWishlist: (product: Product) => void;
 }
 

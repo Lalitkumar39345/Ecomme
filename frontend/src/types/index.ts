@@ -68,6 +68,8 @@ export interface Product {
   image_url: string;
   gallery_urls?: string | null;
   variants?: string | null;
+  colors?: string | null;
+  sizes?: string | null;
   featured: number;
   avgRating?: number;
   reviewCount?: number;
@@ -144,6 +146,8 @@ export type ProductInput = {
   image_url: string;
   gallery_urls?: string[];
   variants?: string[];
+  colors?: string[];
+  sizes?: string[];
   featured: boolean;
 };
 

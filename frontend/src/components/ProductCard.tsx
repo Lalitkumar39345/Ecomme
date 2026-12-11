@@ -1,13 +1,21 @@
 import { Heart, Plus, Star } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import type { Product } from "../types";
 import { formatPrice } from "../utils/format";
+import {
+  computeVariantUnitPrice,
+  formatVariantLabel,
+  getColorHex,
+  parseJsonStringArray,
+  useColorizedProductImage,
+} from "../utils/variants";
 
 interface ProductCardProps {
   product: Product;
   isWishlisted?: boolean;
   onToggleWishlist?: (product: Product) => void;
   onSelect: (product: Product) => void;
-  onAddToCart: (product: Product) => void;
+  onAddToCart: (product: Product, selectedVariant?: string | null) => void;
 }
 
 export function ProductCard({
@@ -21,6 +29,42 @@ export function ProductCard({
   const avgRating = Number(product.avgRating ?? 0);
   const reviewCount = Number(product.reviewCount ?? 0);
 
+  const colors = useMemo(
+    () => parseJsonStringArray(product.colors),
+    [product.colors]
+  );
+  const sizes = useMemo(
+    () => parseJsonStringArray(product.sizes),
+    [product.sizes]
+  );
+
+  const [selectedColor, setSelectedColor] = useState<string | null>(
+    colors[0] ?? null
+  );
+  const [selectedSize, setSelectedSize] = useState<string | null>(
+    sizes[0] ?? null
+  );
+
+  useEffect(() => {
+    setSelectedColor(colors[0] ?? null);
+    setSelectedSize(sizes[0] ?? null);
+  }, [colors, sizes]);
+
+  const activeVariantLabel = formatVariantLabel({
+    color: selectedColor,
+    size: selectedSize,
+  });
+
+  const activePrice = computeVariantUnitPrice(
+    Number(product.price),
+    sizes,
+    selectedSize
+  );
+  const displayImageUrl = useColorizedProductImage(
+    product.image_url,
+    selectedColor
+  );
+
   return (
     <article className="product-card">
       <div className="product-thumb-wrap">
@@ -29,7 +73,7 @@ export function ProductCard({
           className="product-thumb"
           onClick={() => onSelect(product)}
         >
-          <img src={product.image_url} alt={product.name} loading="lazy" />
+          <img src={displayImageUrl} alt={product.name} loading="lazy" />
           {product.featured === 1 && (
             <span className="badge badge-featured">Featured</span>
           )}
@@ -82,13 +126,69 @@ export function ProductCard({
 
         <p className="product-desc">{product.description}</p>
 
+        {(colors.length > 0 || sizes.length > 0) && (
+          <div className="card-options-preview">
+            {colors.length > 0 && (
+              <div className="card-swatches" title={selectedColor ?? undefined}>
+                {colors.slice(0, 5).map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    className={`swatch-dot-btn ${
+                      selectedColor === color ? "active" : ""
+                    }`}
+                    onClick={() => setSelectedColor(color)}
+                    title={color}
+                    aria-label={`Select color ${color}`}
+                  >
+                    <span
+                      className="swatch-dot"
+                      style={{ backgroundColor: getColorHex(color) }}
+                    />
+                  </button>
+                ))}
+                {colors.length > 5 && (
+                  <span className="card-option-more">+{colors.length - 5}</span>
+                )}
+              </div>
+            )}
+
+            {sizes.length > 0 && (
+              <div className="card-size-pills">
+                {sizes.slice(0, 4).map((size) => (
+                  <button
+                    key={size}
+                    type="button"
+                    className={`size-pill-mini ${
+                      selectedSize === size ? "active" : ""
+                    }`}
+                    onClick={() => setSelectedSize(size)}
+                  >
+                    {size}
+                  </button>
+                ))}
+                {sizes.length > 4 && (
+                  <button
+                    type="button"
+                    className="size-pill-mini"
+                    onClick={() => onSelect(product)}
+                    title="View all sizes"
+                  >
+                    +{sizes.length - 4}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="product-footer">
-          <span className="product-price">{formatPrice(product.price)}</span>
+          <span className="product-price">{formatPrice(activePrice)}</span>
           <button
             type="button"
             className="btn btn-primary btn-sm"
             disabled={outOfStock}
-            onClick={() => onAddToCart(product)}
+            onClick={() => onAddToCart(product, activeVariantLabel)}
           >
             <Plus size={15} />
             <span>Add</span>

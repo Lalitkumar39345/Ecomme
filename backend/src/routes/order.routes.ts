@@ -11,6 +11,7 @@ import {
 } from "../services/mailer.js";
 import {
   calculateShippingFee,
+  computeVariantUnitPrice,
   validateCouponForSubtotal,
   type SettingShippingRow,
 } from "../services/pricing.js";
@@ -26,6 +27,7 @@ interface ProductStockRow extends RowDataPacket {
   name: string;
   price: number;
   stock: number;
+  sizes: string | null;
 }
 
 interface OrderRow extends RowDataPacket {
@@ -203,7 +205,7 @@ router.post(
       const productIds = Array.from(totalQtyByProduct.keys());
       const placeholders = productIds.map(() => "?").join(",");
       const [products] = await conn.query<ProductStockRow[]>(
-        `SELECT id, name, price, stock
+        `SELECT id, name, price, stock, sizes
          FROM products
          WHERE id IN (${placeholders})
          FOR UPDATE`,
@@ -237,12 +239,17 @@ router.post(
       for (const entry of normalizedEntries) {
         const product = productMap.get(entry.productId);
         if (!product) continue;
-        subtotal += Number(product.price) * entry.quantity;
+        const unitPrice = computeVariantUnitPrice(
+          Number(product.price),
+          product.sizes,
+          entry.selectedVariant
+        );
+        subtotal += unitPrice * entry.quantity;
         lineItems.push({
           productId: product.id,
           name: product.name,
           variant: entry.selectedVariant,
-          price: Number(product.price),
+          price: unitPrice,
           quantity: entry.quantity,
         });
       }
