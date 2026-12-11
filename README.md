@@ -164,3 +164,7 @@ Both **SMTP** (for sending real OTP & order notification emails) and **OAuth** (
 | `npm run db:init` | Initialize MySQL database/tables and seed demo records |
 | `npm run typecheck` | Run TypeScript typechecking for both `backend` and `frontend` |
 | `npm run build` | Compile backend (`tsc`) and build production frontend bundle (`vite build`) |
+
+
+
+ done
