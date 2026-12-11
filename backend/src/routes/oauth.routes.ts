@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { Router, type Response } from "express";
+import { Router, type Request, type Response } from "express";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { pool } from "../config/db.js";
 import { env } from "../config/env.js";
@@ -124,8 +124,17 @@ async function resolveProviderCreds(
   };
 }
 
-function callbackUri(provider: OAuthProvider): string {
+function callbackUri(provider: OAuthProvider, req?: Request): string {
+  if (env.apiPublicUrl) {
+    return `${env.apiPublicUrl}/api/auth/oauth/${provider}/callback`;
+  }
   const base = env.corsOrigin.replace(/\/+$/, "");
+  if (req && !base.includes("localhost") && !base.includes("127.0.0.1")) {
+    const host = req.get("host");
+    if (host) {
+      return `${req.protocol}://${host}/api/auth/oauth/${provider}/callback`;
+    }
+  }
   return `${base}/api/auth/oauth/${provider}/callback`;
 }
 
@@ -162,7 +171,7 @@ router.get(
     }
 
     const creds = await resolveProviderCreds(providerParam);
-    const redirectUri = callbackUri(providerParam);
+    const redirectUri = callbackUri(providerParam, req);
 
     if (!creds.clientId || !creds.clientSecret) {
       const label =
@@ -253,7 +262,7 @@ router.get(
         return;
       }
 
-      const redirectUri = callbackUri(providerParam);
+      const redirectUri = callbackUri(providerParam, req);
       let profileName = "";
       let profileEmail = "";
       let providerId = "";

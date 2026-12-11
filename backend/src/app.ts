@@ -16,10 +16,12 @@ import { errorHandler } from "./middleware/errorHandler.js";
 
 export function createApp() {
   const app = express();
+  app.set("trust proxy", 1);
 
   app.use(
     cors({
-      origin: env.corsOrigin,
+      origin:
+        env.corsOrigins.length <= 1 ? env.corsOrigin : env.corsOrigins,
       credentials: true,
     })
   );

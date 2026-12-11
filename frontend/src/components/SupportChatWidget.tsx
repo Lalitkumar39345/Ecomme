@@ -2,6 +2,7 @@ import { MessageCircle, Send, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   api,
+  apiUrl,
   getGuestSupportToken,
   getStoredToken,
   setGuestSupportToken,
@@ -57,7 +58,7 @@ export function SupportChatWidget() {
     if (token) params.set("token", token);
     if (guestToken) params.set("guestToken", guestToken);
 
-    const es = new EventSource(`/api/support/stream?${params.toString()}`);
+    const es = new EventSource(apiUrl(`/support/stream?${params.toString()}`));
 
     es.addEventListener("connected", () => {
       setConnected(true);

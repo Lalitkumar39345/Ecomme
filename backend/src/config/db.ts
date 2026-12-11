@@ -18,6 +18,7 @@ export const pool: Pool = mysql.createPool({
   connectionLimit: 10,
   queueLimit: 0,
   decimalNumbers: true,
+  ...(env.db.ssl ? { ssl: { rejectUnauthorized: false } } : {}),
 });
 
 interface CountRow extends RowDataPacket {
@@ -166,19 +167,46 @@ async function readSchemaSql(): Promise<string> {
 
 export async function ensureSchemaAndSeed(): Promise<void> {
   const schemaSql = await readSchemaSql();
+  const safeDbName =
+    env.db.database.replace(/[^a-zA-Z0-9_$]/g, "") || "ecomme_db";
+  const tableOnlySql = schemaSql
+    .replace(/CREATE\s+DATABASE\s+IF\s+NOT\s+EXISTS[\s\S]*?;\s*/i, "")
+    .replace(/USE\s+[`a-zA-Z0-9_$]+;\s*/i, "");
 
-  const bootstrapConn = await mysql.createConnection({
-    host: env.db.host,
-    port: env.db.port,
-    user: env.db.user,
-    password: env.db.password,
-    multipleStatements: true,
-  });
+  const sslOpts = env.db.ssl ? { ssl: { rejectUnauthorized: false } } : {};
 
   try {
-    await bootstrapConn.query(schemaSql);
-  } finally {
-    await bootstrapConn.end();
+    const bootstrapConn = await mysql.createConnection({
+      host: env.db.host,
+      port: env.db.port,
+      user: env.db.user,
+      password: env.db.password,
+      multipleStatements: true,
+      ...sslOpts,
+    });
+    try {
+      await bootstrapConn.query(
+        `CREATE DATABASE IF NOT EXISTS \`${safeDbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; USE \`${safeDbName}\`;\n${tableOnlySql}`
+      );
+    } finally {
+      await bootstrapConn.end();
+    }
+  } catch {
+    // Managed MySQL providers (e.g. Aiven/TiDB) may restrict CREATE DATABASE when pre-provisioned
+    const dbConn = await mysql.createConnection({
+      host: env.db.host,
+      port: env.db.port,
+      user: env.db.user,
+      password: env.db.password,
+      database: env.db.database,
+      multipleStatements: true,
+      ...sslOpts,
+    });
+    try {
+      await dbConn.query(tableOnlySql);
+    } finally {
+      await dbConn.end();
+    }
   }
 
   await pool.query(

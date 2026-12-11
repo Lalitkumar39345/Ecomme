@@ -7,7 +7,7 @@ import {
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
-import { api } from "../api/client";
+import { api, apiUrl } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 
 interface UserLoginPageProps {
@@ -83,9 +83,9 @@ export function UserLoginPage({
   }
 
   function handleSocialLogin(provider: "google" | "facebook" | "github"): void {
-    window.location.href = `/api/auth/oauth/${provider}?from=${encodeURIComponent(
-      fromPath
-    )}`;
+    window.location.href = apiUrl(
+      `/auth/oauth/${provider}?from=${encodeURIComponent(fromPath)}`
+    );
   }
 
   async function handleLoginSubmit(e: FormEvent): Promise<void> {

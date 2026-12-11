@@ -1,6 +1,6 @@
 import { CheckCircle2, MessageSquare, RotateCcw, Send } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, getStoredToken } from "../api/client";
+import { api, apiUrl, getStoredToken } from "../api/client";
 import type { SupportChat, SupportMessage } from "../types";
 import { formatDate } from "../utils/format";
 
@@ -83,7 +83,7 @@ export function AdminSupportTab({
     if (!token) return;
 
     const es = new EventSource(
-      `/api/support/admin/stream?token=${encodeURIComponent(token)}`
+      apiUrl(`/support/admin/stream?token=${encodeURIComponent(token)}`)
     );
 
     es.addEventListener("connected", () => {

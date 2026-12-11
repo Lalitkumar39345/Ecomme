@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { resolveAssetUrl } from "../api/client";
 import type { Product } from "../types";
 
 export function parseJsonStringArray(raw?: string | null): string[] {
@@ -382,21 +383,23 @@ export function useColorizedProductImage(
   imageUrl: string,
   selectedColor: string | null
 ): string {
+  const effectiveUrl = resolveAssetUrl(imageUrl);
   const isLocalSvg =
-    imageUrl.startsWith("/images/") && imageUrl.toLowerCase().endsWith(".svg");
-  const [resolvedUrl, setResolvedUrl] = useState<string>(imageUrl);
+    effectiveUrl.startsWith("/images/") &&
+    effectiveUrl.toLowerCase().endsWith(".svg");
+  const [resolvedUrl, setResolvedUrl] = useState<string>(effectiveUrl);
 
   useEffect(() => {
     if (!isLocalSvg || !selectedColor) {
-      setResolvedUrl(imageUrl);
+      setResolvedUrl(effectiveUrl);
       return;
     }
 
     let cancelled = false;
-    void loadSvgTemplate(imageUrl).then((svgText) => {
+    void loadSvgTemplate(effectiveUrl).then((svgText) => {
       if (cancelled) return;
       if (!svgText || !svgText.includes("<svg")) {
-        setResolvedUrl(imageUrl);
+        setResolvedUrl(effectiveUrl);
         return;
       }
       setResolvedUrl(recolorSvg(svgText, selectedColor));
@@ -405,7 +408,7 @@ export function useColorizedProductImage(
     return () => {
       cancelled = true;
     };
-  }, [imageUrl, selectedColor, isLocalSvg]);
+  }, [effectiveUrl, selectedColor, isLocalSvg]);
 
   return resolvedUrl;
 }

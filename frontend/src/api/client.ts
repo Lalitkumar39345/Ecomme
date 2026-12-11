@@ -24,6 +24,18 @@ import type {
 
 const TOKEN_KEY = "ecomme_token";
 const GUEST_SUPPORT_KEY = "ecomme_guest_support_token";
+const API_ORIGIN = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
+
+export function apiUrl(path: string): string {
+  return `${API_ORIGIN}/api${path}`;
+}
+
+export function resolveAssetUrl(url: string): string {
+  if (API_ORIGIN && url.startsWith("/uploads/")) {
+    return `${API_ORIGIN}${url}`;
+  }
+  return url;
+}
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -63,7 +75,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set("x-guest-token", guestToken);
   }
 
-  const response = await fetch(`/api${path}`, {
+  const response = await fetch(apiUrl(path), {
     ...init,
     headers,
   });
@@ -86,7 +98,7 @@ async function downloadFile(path: string, filename: string): Promise<void> {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const res = await fetch(`/api${path}`, { headers });
+  const res = await fetch(apiUrl(path), { headers });
   if (!res.ok) {
     const errBody = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(errBody.error ?? `Download failed (${res.status})`);

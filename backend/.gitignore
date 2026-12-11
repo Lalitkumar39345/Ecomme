@@ -3,5 +3,6 @@ dist/
 uploads/
 .env
 .env.*
+!.env.example
 *.log
 *.tsbuildinfo
