@@ -166,6 +166,19 @@ async function readSchemaSql(): Promise<string> {
 }
 
 export async function ensureSchemaAndSeed(): Promise<void> {
+  const systemSchemas = new Set([
+    "sys",
+    "mysql",
+    "information_schema",
+    "performance_schema",
+    "metrics_schema",
+  ]);
+  if (systemSchemas.has(env.db.database.trim().toLowerCase())) {
+    throw new Error(
+      `DB_NAME="${env.db.database}" is a protected system schema. Use DB_NAME=ecomme_db or DB_NAME=test instead.`
+    );
+  }
+
   const schemaSql = await readSchemaSql();
   const safeDbName =
     env.db.database.replace(/[^a-zA-Z0-9_$]/g, "") || "ecomme_db";
