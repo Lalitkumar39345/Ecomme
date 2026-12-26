@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { resolveAssetUrl } from "../api/client";
 import type { Product } from "../types";
+import { COLOR_PHOTO_MAP, type ColorTone } from "./colorPhotoMap";
 
 export function parseJsonStringArray(raw?: string | null): string[] {
   if (!raw) return [];
@@ -379,19 +380,49 @@ function recolorSvg(svgText: string, colorName: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(next)}`;
 }
 
+export function resolveColorTone(colorName: string): ColorTone {
+  const key = colorName.trim().toLowerCase();
+  if (/(black|obsidian|charcoal|space grey|titanium)/.test(key)) return "black";
+  if (/(blue|navy|cobalt|teal)/.test(key)) return "blue";
+  if (/(green|olive|sage)/.test(key)) return "green";
+  if (/(white|silver|slate|grey|gray)/.test(key)) return "white";
+  if (/(brown|tan|beige|terracotta|coral|burgundy|gold|copper|orange|red)/.test(key)) {
+    return "brown";
+  }
+  return "black";
+}
+
 export function useColorizedProductImage(
   imageUrl: string,
-  selectedColor: string | null
+  selectedColor: string | null,
+  colorIndex = 0,
+  galleryImages?: string[]
 ): string {
   const effectiveUrl = resolveAssetUrl(imageUrl);
   const isLocalSvg =
     effectiveUrl.startsWith("/images/") &&
     effectiveUrl.toLowerCase().endsWith(".svg");
-  const [resolvedUrl, setResolvedUrl] = useState<string>(effectiveUrl);
+
+  const galleryMatch =
+    selectedColor &&
+    galleryImages &&
+    galleryImages.length > 1 &&
+    colorIndex > 0 &&
+    galleryImages[colorIndex]
+      ? resolveAssetUrl(galleryImages[colorIndex]!)
+      : null;
+
+  const toneMatch =
+    !isLocalSvg && selectedColor
+      ? COLOR_PHOTO_MAP[imageUrl]?.[resolveColorTone(selectedColor)] ?? null
+      : null;
+
+  const targetPhotoUrl = galleryMatch ?? toneMatch ?? effectiveUrl;
+  const [resolvedUrl, setResolvedUrl] = useState<string>(targetPhotoUrl);
 
   useEffect(() => {
     if (!isLocalSvg || !selectedColor) {
-      setResolvedUrl(effectiveUrl);
+      setResolvedUrl(targetPhotoUrl);
       return;
     }
 
@@ -408,7 +439,7 @@ export function useColorizedProductImage(
     return () => {
       cancelled = true;
     };
-  }, [effectiveUrl, selectedColor, isLocalSvg]);
+  }, [effectiveUrl, targetPhotoUrl, selectedColor, isLocalSvg]);
 
   return resolvedUrl;
 }

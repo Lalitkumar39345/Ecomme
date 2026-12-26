@@ -60,9 +60,11 @@ export function ProductCard({
     sizes,
     selectedSize
   );
+  const colorIndex = selectedColor ? Math.max(0, colors.indexOf(selectedColor)) : 0;
   const displayImageUrl = useColorizedProductImage(
     product.image_url,
-    selectedColor
+    selectedColor,
+    colorIndex
   );
 
   return (
@@ -74,13 +76,6 @@ export function ProductCard({
           onClick={() => onSelect(product)}
         >
           <img src={displayImageUrl} alt={product.name} loading="lazy" />
-          {selectedColor && !displayImageUrl.startsWith("data:image/svg+xml") && (
-            <span
-              className="photo-color-wash"
-              style={{ backgroundColor: getColorHex(selectedColor) }}
-              aria-hidden="true"
-            />
-          )}
           {product.featured === 1 && (
             <span className="badge badge-featured">Featured</span>
           )}

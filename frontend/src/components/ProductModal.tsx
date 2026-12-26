@@ -96,7 +96,13 @@ export function ProductModal({
     sizes,
     selectedSize
   );
-  const displayImage = useColorizedProductImage(activeImage, selectedColor);
+  const colorIndex = selectedColor ? Math.max(0, colors.indexOf(selectedColor)) : 0;
+  const displayImage = useColorizedProductImage(
+    activeImage,
+    selectedColor,
+    colorIndex,
+    galleryImages
+  );
 
   useEffect(() => {
     setLoadingReviews(true);
@@ -158,22 +164,8 @@ export function ProductModal({
 
         <div className="product-detail-grid">
           <div className="product-gallery-col">
-            <div
-              className="product-detail-image"
-              style={
-                selectedColor
-                  ? { boxShadow: `0 0 0 2px ${getColorHex(selectedColor)}33` }
-                  : undefined
-              }
-            >
+            <div className="product-detail-image">
               <img src={displayImage} alt={product.name} />
-              {selectedColor && !displayImage.startsWith("data:image/svg+xml") && (
-                <span
-                  className="photo-color-wash"
-                  style={{ backgroundColor: getColorHex(selectedColor) }}
-                  aria-hidden="true"
-                />
-              )}
               {selectedColor && (
                 <span className="detail-color-tag">
                   <span
@@ -239,7 +231,10 @@ export function ProductModal({
                       className={`color-swatch-chip ${
                         selectedColor === color ? "active" : ""
                       }`}
-                      onClick={() => setSelectedColor(color)}
+                      onClick={() => {
+                        setSelectedColor(color);
+                        setActiveImage(product.image_url);
+                      }}
                     >
                       <span
                         className="swatch-dot"

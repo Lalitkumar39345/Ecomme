@@ -3259,15 +3259,6 @@ td {
   position: relative;
 }
 
-.photo-color-wash {
-  position: absolute;
-  inset: 0;
-  mix-blend-mode: color;
-  opacity: 0.28;
-  pointer-events: none;
-  transition: background-color 0.2s ease, opacity 0.2s ease;
-}
-
 .detail-color-tag {
   position: absolute;
   left: 12px;
