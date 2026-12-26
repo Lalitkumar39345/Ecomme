@@ -95,7 +95,7 @@ DB_PORT=3306
 DB_USER=root
 DB_PASSWORD=
 DB_NAME=ecomme_db
-JWT_SECRET=your-secret-key
+JWT_SECRET=fdhgfghdrtghrthgrbthybjhrtdcv567yrth456fgbdtg
 CORS_ORIGIN=http://localhost:5173
 
 # Optional SMTP (can also be configured in Admin Panel -> Settings)

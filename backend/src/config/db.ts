@@ -62,7 +62,7 @@ const SAMPLE_PRODUCTS = [
       "Active noise-canceling over-ear headphones with 40-hour battery life, multipoint Bluetooth 5.3, and plush memory foam earcups.",
     price: 4999,
     stock: 24,
-    imageUrl: "/images/headphones.svg",
+    imageUrl: "/images/headphones.jpg",
     featured: 1,
   },
   {
@@ -73,7 +73,7 @@ const SAMPLE_PRODUCTS = [
       "AMOLED fitness and health smartwatch with heart-rate tracking, GPS workout modes, and 7-day battery performance.",
     price: 6499,
     stock: 18,
-    imageUrl: "/images/smartwatch.svg",
+    imageUrl: "/images/smartwatch.jpg",
     featured: 1,
   },
   {
@@ -84,7 +84,7 @@ const SAMPLE_PRODUCTS = [
       "Hot-swappable compact mechanical keyboard with tactile switches, aluminum frame, and dual wired/wireless connectivity.",
     price: 5499,
     stock: 15,
-    imageUrl: "/images/keyboard.svg",
+    imageUrl: "/images/keyboard.jpg",
     featured: 0,
   },
   {
@@ -95,7 +95,7 @@ const SAMPLE_PRODUCTS = [
       "Breathable engineered-knit everyday sneakers with responsive cushioning and slip-resistant outsole.",
     price: 3299,
     stock: 30,
-    imageUrl: "/images/sneakers.svg",
+    imageUrl: "/images/sneakers.jpg",
     featured: 1,
   },
   {
@@ -106,7 +106,7 @@ const SAMPLE_PRODUCTS = [
       "Tailored midweight overshirt crafted from soft cotton-merino blend for effortless layering across seasons.",
     price: 2499,
     stock: 22,
-    imageUrl: "/images/overshirt.svg",
+    imageUrl: "/images/overshirt.jpg",
     featured: 0,
   },
   {
@@ -117,7 +117,7 @@ const SAMPLE_PRODUCTS = [
       "Stepless dimming LED desk lamp with warm-to-cool color temperature presets and USB-C charging port.",
     price: 2199,
     stock: 28,
-    imageUrl: "/images/lamp.svg",
+    imageUrl: "/images/lamp.jpg",
     featured: 1,
   },
   {
@@ -128,7 +128,7 @@ const SAMPLE_PRODUCTS = [
       "Hand-glazed stoneware coffee dripper and matching carafe designed for clean, balanced morning brews.",
     price: 1799,
     stock: 16,
-    imageUrl: "/images/coffee-set.svg",
+    imageUrl: "/images/coffee-set.jpg",
     featured: 0,
   },
   {
@@ -139,7 +139,7 @@ const SAMPLE_PRODUCTS = [
       "Water-resistant commuter backpack with padded 16-inch laptop sleeve, hidden passport pocket, and luggage pass-through.",
     price: 2999,
     stock: 20,
-    imageUrl: "/images/backpack.svg",
+    imageUrl: "/images/backpack.jpg",
     featured: 1,
   },
 ];
@@ -447,5 +447,10 @@ export async function ensureSchemaAndSeed(): Promise<void> {
   await pool.query(
     `UPDATE products SET variants = ? WHERE slug = 'classic-merino-overshirt' AND variants IS NULL`,
     [JSON.stringify(["S", "M", "L", "XL"])]
+  );
+  await pool.query(
+    `UPDATE products
+     SET image_url = REPLACE(image_url, '.svg', '.jpg')
+     WHERE image_url LIKE '/images/%.svg'`
   );
 }

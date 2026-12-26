@@ -158,8 +158,22 @@ export function ProductModal({
 
         <div className="product-detail-grid">
           <div className="product-gallery-col">
-            <div className="product-detail-image">
+            <div
+              className="product-detail-image"
+              style={
+                selectedColor
+                  ? { boxShadow: `0 0 0 2px ${getColorHex(selectedColor)}33` }
+                  : undefined
+              }
+            >
               <img src={displayImage} alt={product.name} />
+              {selectedColor && !displayImage.startsWith("data:image/svg+xml") && (
+                <span
+                  className="photo-color-wash"
+                  style={{ backgroundColor: getColorHex(selectedColor) }}
+                  aria-hidden="true"
+                />
+              )}
               {selectedColor && (
                 <span className="detail-color-tag">
                   <span

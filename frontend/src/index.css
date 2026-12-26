@@ -963,10 +963,13 @@ textarea {
   border-radius: 14px;
   overflow: hidden;
   background: var(--surface-subtle);
+  aspect-ratio: 4 / 3;
 }
 
 .product-detail-image img {
   width: 100%;
+  height: 100%;
+  object-fit: cover;
   display: block;
 }
 
@@ -3254,6 +3257,15 @@ td {
 
 .product-detail-image {
   position: relative;
+}
+
+.photo-color-wash {
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: color;
+  opacity: 0.28;
+  pointer-events: none;
+  transition: background-color 0.2s ease, opacity 0.2s ease;
 }
 
 .detail-color-tag {

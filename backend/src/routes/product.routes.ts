@@ -356,7 +356,7 @@ router.post(
 
     const baseSlug = slugify(trimmedName) || "product";
     const slug = `${baseSlug}-${Date.now().toString(36)}`;
-    const imageUrl = image_url?.trim() || "/images/headphones.svg";
+    const imageUrl = image_url?.trim() || "/images/headphones.jpg";
     const galleryJson = normalizeJsonArray(gallery_urls);
     const variantsJson = normalizeJsonArray(variants);
     const colorsJson = normalizeJsonArray(colors);

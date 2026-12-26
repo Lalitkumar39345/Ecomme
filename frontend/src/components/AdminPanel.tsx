@@ -50,30 +50,30 @@ interface AdminPanelProps {
 }
 
 const IMAGE_PRESETS = [
-  "/images/headphones.svg",
-  "/images/earbuds.svg",
-  "/images/speaker.svg",
-  "/images/smartwatch.svg",
-  "/images/keyboard.svg",
-  "/images/mouse.svg",
-  "/images/powerbank.svg",
-  "/images/tablet.svg",
-  "/images/webcam.svg",
-  "/images/monitor.svg",
-  "/images/sneakers.svg",
-  "/images/overshirt.svg",
-  "/images/hoodie.svg",
-  "/images/jacket.svg",
-  "/images/tshirt.svg",
-  "/images/sunglasses.svg",
-  "/images/lamp.svg",
-  "/images/coffee-set.svg",
-  "/images/kettle.svg",
-  "/images/chair.svg",
-  "/images/backpack.svg",
-  "/images/bottle.svg",
-  "/images/wallet.svg",
-  "/images/notebook.svg",
+  "/images/headphones.jpg",
+  "/images/earbuds.jpg",
+  "/images/speaker.jpg",
+  "/images/smartwatch.jpg",
+  "/images/keyboard.jpg",
+  "/images/mouse.jpg",
+  "/images/powerbank.jpg",
+  "/images/tablet.jpg",
+  "/images/webcam.jpg",
+  "/images/monitor.jpg",
+  "/images/sneakers.jpg",
+  "/images/overshirt.jpg",
+  "/images/hoodie.jpg",
+  "/images/jacket.jpg",
+  "/images/tshirt.jpg",
+  "/images/sunglasses.jpg",
+  "/images/lamp.jpg",
+  "/images/coffee-set.jpg",
+  "/images/kettle.jpg",
+  "/images/chair.jpg",
+  "/images/backpack.jpg",
+  "/images/bottle.jpg",
+  "/images/wallet.jpg",
+  "/images/notebook.jpg",
 ];
 
 const ORDER_STATUSES: OrderStatus[] = [
@@ -118,7 +118,7 @@ export function AdminPanel({
     categories[0] ? String(categories[0].id) : ""
   );
   const [imageUrl, setImageUrl] = useState(
-    IMAGE_PRESETS[0] ?? "/images/headphones.svg"
+    IMAGE_PRESETS[0] ?? "/images/headphones.jpg"
   );
   const [galleryInput, setGalleryInput] = useState("");
   const [colorsInput, setColorsInput] = useState("");
@@ -244,7 +244,7 @@ export function AdminPanel({
     setPrice("1999");
     setStock("10");
     setCategoryId(categories[0] ? String(categories[0].id) : "");
-    setImageUrl(IMAGE_PRESETS[0] ?? "/images/headphones.svg");
+    setImageUrl(IMAGE_PRESETS[0] ?? "/images/headphones.jpg");
     setGalleryInput("");
     setColorsInput("");
     setSizesInput("");
@@ -897,7 +897,7 @@ export function AdminPanel({
                   required
                   value={imageUrl}
                   onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="/images/headphones.svg or /uploads/..."
+                  placeholder="/images/headphones.jpg or /uploads/..."
                 />
                 <label className="btn btn-outline btn-sm upload-btn">
                   <Upload size={14} />
@@ -935,7 +935,7 @@ export function AdminPanel({
                 type="text"
                 value={galleryInput}
                 onChange={(e) => setGalleryInput(e.target.value)}
-                placeholder="/images/smartwatch.svg, /uploads/side.jpg"
+                placeholder="/images/smartwatch.jpg, /uploads/side.jpg"
               />
             </label>
 
@@ -1486,7 +1486,7 @@ export function AdminPanel({
                       text: "New limited-time deal!",
                       subtitle: "Special discounts available now",
                       offerStrip: "BANK OFFER · 10% Instant Discount*",
-                      imageUrl: "/images/headphones.svg",
+                      imageUrl: "/images/headphones.jpg",
                       theme: "orange",
                     },
                   ])

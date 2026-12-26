@@ -3,11 +3,11 @@ import type { PromoBanner, PromoTheme } from "../types";
 const THEME_CYCLE: PromoTheme[] = ["orange", "blue", "dark", "teal", "purple"];
 
 const IMAGE_CYCLE = [
-  "/images/headphones.svg",
-  "/images/smartwatch.svg",
-  "/images/sneakers.svg",
-  "/images/lamp.svg",
-  "/images/backpack.svg",
+  "/images/headphones.jpg",
+  "/images/smartwatch.jpg",
+  "/images/sneakers.jpg",
+  "/images/lamp.jpg",
+  "/images/backpack.jpg",
 ];
 
 export const DEFAULT_PROMOS: PromoBanner[] = [
@@ -16,7 +16,7 @@ export const DEFAULT_PROMOS: PromoBanner[] = [
     text: "Electronics Mega Sale",
     subtitle: "Headphones & Keyboards from ₹4,999*",
     offerStrip: "BANK OFFER · 10% Instant Discount on UPI & Cards*",
-    imageUrl: "/images/headphones.svg",
+    imageUrl: "/images/headphones.jpg",
     theme: "orange",
     category: "electronics",
   },
@@ -25,7 +25,7 @@ export const DEFAULT_PROMOS: PromoBanner[] = [
     text: "PulseFit Pro Smartwatch",
     subtitle: "AMOLED GPS · From ₹6,499*",
     offerStrip: "NO COST EMI · Extra ₹500 OFF on Pre-paid Orders*",
-    imageUrl: "/images/smartwatch.svg",
+    imageUrl: "/images/smartwatch.jpg",
     theme: "blue",
     category: "electronics",
   },
@@ -34,7 +34,7 @@ export const DEFAULT_PROMOS: PromoBanner[] = [
     text: "UrbanStride Knit Sneakers",
     subtitle: "Everyday Comfort · Starting ₹2,499*",
     offerStrip: "FREE DELIVERY · Easy 7-Day Returns*",
-    imageUrl: "/images/sneakers.svg",
+    imageUrl: "/images/sneakers.jpg",
     theme: "dark",
     category: "fashion",
   },
@@ -43,7 +43,7 @@ export const DEFAULT_PROMOS: PromoBanner[] = [
     text: "Workspace & Living Deals",
     subtitle: "Minimal Lamps & Coffee Sets from ₹1,799*",
     offerStrip: "COMBO DEAL · Buy 2 & Save Extra 15%*",
-    imageUrl: "/images/lamp.svg",
+    imageUrl: "/images/lamp.jpg",
     theme: "teal",
     category: "home-living",
   },
@@ -52,7 +52,7 @@ export const DEFAULT_PROMOS: PromoBanner[] = [
     text: "Nomad Tech Backpack 22L",
     subtitle: "Water-Resistant · Only ₹2,999*",
     offerStrip: "LIMITED OFFER · Free Express Shipping Above ₹999*",
-    imageUrl: "/images/backpack.svg",
+    imageUrl: "/images/backpack.jpg",
     theme: "purple",
     category: "accessories",
   },
@@ -83,7 +83,7 @@ export function parsePromoBanners(raw?: string | null): PromoBanner[] {
         imageUrl:
           item.imageUrl?.trim() ||
           IMAGE_CYCLE[idx % IMAGE_CYCLE.length] ||
-          "/images/headphones.svg",
+          "/images/headphones.jpg",
         theme: item.theme ?? THEME_CYCLE[idx % THEME_CYCLE.length] ?? "orange",
       }));
     return valid.length > 0 ? valid : DEFAULT_PROMOS;
