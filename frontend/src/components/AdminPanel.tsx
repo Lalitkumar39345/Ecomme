@@ -956,9 +956,52 @@ export function AdminPanel({
                   type="text"
                   value={sizesInput}
                   onChange={(e) => setSizesInput(e.target.value)}
-                  placeholder="S, M, L, XL or UK 7, UK 8, UK 9"
+                  placeholder="S, M, L, XL or UK 6, UK 7, UK 8, UK 9, UK 10"
                 />
               </label>
+            </div>
+
+            <div className="option-presets-row">
+              <span className="muted small">Quick Presets:</span>
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() =>
+                  setSizesInput("UK 6, UK 7, UK 8, UK 9, UK 10")
+                }
+              >
+                Sneakers (UK 6–10)
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() => setSizesInput("S, M, L, XL, XXL")}
+              >
+                Apparel (S–XXL)
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() => setSizesInput("40mm, 44mm, 46mm")}
+              >
+                Watch (40–46mm)
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() => setSizesInput("64GB, 128GB, 256GB")}
+              >
+                Storage (64–256GB)
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() =>
+                  setColorsInput("Obsidian Black, Arctic White, Cobalt Blue, Coral")
+                }
+              >
+                Standard Colors
+              </button>
             </div>
 
             <label className="field">

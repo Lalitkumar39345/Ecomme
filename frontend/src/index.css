@@ -3255,6 +3255,13 @@ td {
   color: var(--text);
 }
 
+.option-presets-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .product-detail-image {
   position: relative;
 }

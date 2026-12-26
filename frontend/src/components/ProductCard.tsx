@@ -157,7 +157,7 @@ export function ProductCard({
 
             {sizes.length > 0 && (
               <div className="card-size-pills">
-                {sizes.slice(0, 4).map((size) => (
+                {sizes.slice(0, 6).map((size) => (
                   <button
                     key={size}
                     type="button"
@@ -169,14 +169,14 @@ export function ProductCard({
                     {size}
                   </button>
                 ))}
-                {sizes.length > 4 && (
+                {sizes.length > 6 && (
                   <button
                     type="button"
                     className="size-pill-mini"
                     onClick={() => onSelect(product)}
                     title="View all sizes"
                   >
-                    +{sizes.length - 4}
+                    +{sizes.length - 6}
                   </button>
                 )}
               </div>
