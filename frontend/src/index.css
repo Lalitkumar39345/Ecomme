@@ -3262,11 +3262,10 @@ td {
   gap: 6px;
 }
 
-.field-label-row {
+.forgot-password-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: flex-end;
+  margin-top: -6px;
 }
 
 .text-link-btn {

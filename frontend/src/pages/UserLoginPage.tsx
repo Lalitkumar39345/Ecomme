@@ -405,21 +405,7 @@ export function UserLoginPage({
               </label>
 
               <label className="field">
-                <div className="field-label-row">
-                  <span>Password</span>
-                  <button
-                    type="button"
-                    className="text-link-btn"
-                    onClick={() => {
-                      setMode("forgot");
-                      setForgotStep("request");
-                      setError(null);
-                      setSuccessNote(null);
-                    }}
-                  >
-                    Forgot password?
-                  </button>
-                </div>
+                <span>Password</span>
                 <input
                   type="password"
                   required
@@ -429,6 +415,21 @@ export function UserLoginPage({
                   placeholder="Min 6 characters"
                 />
               </label>
+
+              <div className="forgot-password-row">
+                <button
+                  type="button"
+                  className="text-link-btn"
+                  onClick={() => {
+                    setMode("forgot");
+                    setForgotStep("request");
+                    setError(null);
+                    setSuccessNote(null);
+                  }}
+                >
+                  Forgot password?
+                </button>
+              </div>
 
               {successNote && <div className="alert-success">{successNote}</div>}
               {error && <div className="alert-error">{error}</div>}
