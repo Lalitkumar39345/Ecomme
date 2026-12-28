@@ -157,6 +157,30 @@ export const api = {
         method: "POST",
         body: JSON.stringify(payload),
       }),
+    sendResetOtp: (payload: {
+      email: string;
+      captchaToken: string;
+      captchaAnswer: string;
+    }) =>
+      request<{ sent: boolean; email: string; expiresInSeconds: number }>(
+        "/auth/forgot-password/send-otp",
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }
+      ),
+    resetPassword: (payload: {
+      email: string;
+      otp: string;
+      newPassword: string;
+    }) =>
+      request<{ reset: boolean; message: string }>(
+        "/auth/forgot-password/reset",
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }
+      ),
     adminLogin: (payload: { email: string; password: string }) =>
       request<{ token: string; user: User }>("/auth/admin/login", {
         method: "POST",

@@ -59,6 +59,92 @@ function toSafeUser(user: UserRow) {
   };
 }
 
+async function verifyStoredOtp(
+  verificationKey: string,
+  cleanOtp: string
+): Promise<number> {
+  if (!/^\d{6}$/.test(cleanOtp)) {
+    throw new HttpError(400, "Please enter a valid 6-digit email OTP");
+  }
+
+  const [otpRows] = await pool.query<EmailOtpRow[]>(
+    `SELECT id, email, otp_hash, attempts, (expires_at < NOW()) AS isExpired
+     FROM email_verifications
+     WHERE email = ?`,
+    [verificationKey]
+  );
+  const otpRecord = otpRows[0];
+  if (!otpRecord) {
+    throw new HttpError(400, "Please request an email verification OTP first");
+  }
+
+  if (otpRecord.isExpired === 1) {
+    throw new HttpError(400, "OTP has expired. Please request a new OTP.");
+  }
+
+  if (otpRecord.attempts >= 5) {
+    throw new HttpError(
+      429,
+      "Too many incorrect OTP attempts. Please request a new OTP."
+    );
+  }
+
+  const otpMatches = await bcrypt.compare(cleanOtp, otpRecord.otp_hash);
+  if (!otpMatches) {
+    await pool.query(
+      "UPDATE email_verifications SET attempts = attempts + 1 WHERE id = ?",
+      [otpRecord.id]
+    );
+    throw new HttpError(400, "Incorrect verification OTP");
+  }
+
+  return otpRecord.id;
+}
+
+async function issueAndSendOtp(options: {
+  verificationKey: string;
+  recipientEmail: string;
+  subject: string;
+  text: string;
+  html: string;
+}): Promise<void> {
+  const otp = String(crypto.randomInt(100000, 1000000));
+  const otpHash = await bcrypt.hash(otp, 8);
+
+  await pool.query(
+    `INSERT INTO email_verifications (email, otp_hash, attempts, expires_at)
+     VALUES (?, ?, 0, DATE_ADD(NOW(), INTERVAL 10 MINUTE))
+     ON DUPLICATE KEY UPDATE
+       otp_hash = VALUES(otp_hash),
+       attempts = 0,
+       expires_at = VALUES(expires_at)`,
+    [options.verificationKey, otpHash]
+  );
+
+  const mailResult = await sendNotificationEmail({
+    to: options.recipientEmail,
+    subject: options.subject,
+    text: options.text.replaceAll("{{OTP}}", otp),
+    html: options.html.replaceAll("{{OTP}}", otp),
+  });
+
+  if (!mailResult.delivered) {
+    await pool.query("DELETE FROM email_verifications WHERE email = ?", [
+      options.verificationKey,
+    ]);
+    if (mailResult.error) {
+      throw new HttpError(
+        502,
+        `Could not send verification email: ${mailResult.error}`
+      );
+    }
+    throw new HttpError(
+      503,
+      "Email OTP service (SMTP) is not configured yet. Ask the store Admin to configure SMTP in Admin Panel → Settings (or backend/.env) so real verification emails can be sent."
+    );
+  }
+}
+
 const router = Router();
 router.use("/oauth", oauthRoutes);
 
@@ -114,24 +200,12 @@ router.post(
       throw new HttpError(409, "An account with this email already exists");
     }
 
-    const otp = String(crypto.randomInt(100000, 1000000));
-    const otpHash = await bcrypt.hash(otp, 8);
-
-    await pool.query(
-      `INSERT INTO email_verifications (email, otp_hash, attempts, expires_at)
-       VALUES (?, ?, 0, DATE_ADD(NOW(), INTERVAL 10 MINUTE))
-       ON DUPLICATE KEY UPDATE
-         otp_hash = VALUES(otp_hash),
-         attempts = 0,
-         expires_at = VALUES(expires_at)`,
-      [normalizedEmail, otpHash]
-    );
-
     const storeName = await getStoreBrandName();
-    const mailResult = await sendNotificationEmail({
-      to: normalizedEmail,
+    await issueAndSendOtp({
+      verificationKey: normalizedEmail,
+      recipientEmail: normalizedEmail,
       subject: `${storeName} — Email Verification OTP`,
-      text: `Hi ${trimmedName},\n\nYour 6-digit verification OTP is: ${otp}\n\nThis OTP is valid for 10 minutes. Do not share it with anyone.\n`,
+      text: `Hi ${trimmedName},\n\nYour 6-digit verification OTP is: {{OTP}}\n\nThis OTP is valid for 10 minutes. Do not share it with anyone.\n`,
       html: renderEmailTemplate({
         storeName,
         badge: "Email Verification",
@@ -142,7 +216,7 @@ router.post(
           `Thank you for registering with ${storeName}. Enter the 6-digit verification code below to complete your account setup.`,
         ],
         highlightLabel: "Your Verification OTP",
-        highlightValue: otp,
+        highlightValue: "{{OTP}}",
         rows: [
           { label: "Email Address", value: normalizedEmail },
           { label: "Valid For", value: "10 minutes" },
@@ -151,22 +225,6 @@ router.post(
           "If you did not request this code, please ignore this email and do not share this OTP with anyone.",
       }),
     });
-
-    if (!mailResult.delivered) {
-      await pool.query("DELETE FROM email_verifications WHERE email = ?", [
-        normalizedEmail,
-      ]);
-      if (mailResult.error) {
-        throw new HttpError(
-          502,
-          `Could not send verification email: ${mailResult.error}`
-        );
-      }
-      throw new HttpError(
-        503,
-        "Email OTP service (SMTP) is not configured yet. Ask the store Admin to configure SMTP in Admin Panel → Settings (or backend/.env) so real verification emails can be sent."
-      );
-    }
 
     res.json({
       sent: true,
@@ -211,40 +269,7 @@ router.post(
 
     await validateDeliverableEmail(normalizedEmail);
 
-    if (!/^\d{6}$/.test(cleanOtp)) {
-      throw new HttpError(400, "Please enter a valid 6-digit email OTP");
-    }
-
-    const [otpRows] = await pool.query<EmailOtpRow[]>(
-      `SELECT id, email, otp_hash, attempts, (expires_at < NOW()) AS isExpired
-       FROM email_verifications
-       WHERE email = ?`,
-      [normalizedEmail]
-    );
-    const otpRecord = otpRows[0];
-    if (!otpRecord) {
-      throw new HttpError(400, "Please request an email verification OTP first");
-    }
-
-    if (otpRecord.isExpired === 1) {
-      throw new HttpError(400, "OTP has expired. Please request a new OTP.");
-    }
-
-    if (otpRecord.attempts >= 5) {
-      throw new HttpError(
-        429,
-        "Too many incorrect OTP attempts. Please request a new OTP."
-      );
-    }
-
-    const otpMatches = await bcrypt.compare(cleanOtp, otpRecord.otp_hash);
-    if (!otpMatches) {
-      await pool.query(
-        "UPDATE email_verifications SET attempts = attempts + 1 WHERE id = ?",
-        [otpRecord.id]
-      );
-      throw new HttpError(400, "Incorrect verification OTP");
-    }
+    const otpId = await verifyStoredOtp(normalizedEmail, cleanOtp);
 
     const [existing] = await pool.query<UserRow[]>(
       "SELECT id FROM users WHERE email = ?",
@@ -260,9 +285,7 @@ router.post(
       [trimmedName, normalizedEmail, passwordHash]
     );
 
-    await pool.query("DELETE FROM email_verifications WHERE id = ?", [
-      otpRecord.id,
-    ]);
+    await pool.query("DELETE FROM email_verifications WHERE id = ?", [otpId]);
 
     const [createdRows] = await pool.query<UserRow[]>(
       "SELECT id, name, email, role, is_active, phone, address, created_at FROM users WHERE id = ?",
@@ -303,6 +326,136 @@ router.post(
     });
 
     res.status(201).json({ token, user: toSafeUser(created) });
+  })
+);
+
+router.post(
+  "/forgot-password/send-otp",
+  asyncHandler(async (req, res: Response) => {
+    const { email, captchaToken, captchaAnswer } = req.body as {
+      email?: string;
+      captchaToken?: string;
+      captchaAnswer?: string;
+    };
+
+    verifyCaptchaChallenge(captchaToken, captchaAnswer);
+
+    const normalizedEmail = email?.trim().toLowerCase() ?? "";
+    if (!normalizedEmail || !normalizedEmail.includes("@")) {
+      throw new HttpError(400, "Please enter a valid email address");
+    }
+
+    const [rows] = await pool.query<UserRow[]>(
+      "SELECT id, name, email, role, is_active FROM users WHERE email = ?",
+      [normalizedEmail]
+    );
+    const user = rows[0];
+    if (!user || user.role !== "customer") {
+      throw new HttpError(404, "No customer account found with this email");
+    }
+
+    if (user.is_active === 0) {
+      throw new HttpError(403, "Your account has been suspended by admin");
+    }
+
+    const storeName = await getStoreBrandName();
+    await issueAndSendOtp({
+      verificationKey: `reset:${normalizedEmail}`,
+      recipientEmail: normalizedEmail,
+      subject: `${storeName} — Password Reset OTP`,
+      text: `Hi ${user.name},\n\nYour 6-digit password reset OTP is: {{OTP}}\n\nThis code is valid for 10 minutes. If you did not request a password reset, please ignore this email.\n`,
+      html: renderEmailTemplate({
+        storeName,
+        badge: "Password Reset",
+        badgeColor: "#dc2626",
+        title: "Reset your password",
+        greeting: `Hi ${user.name},`,
+        paragraphs: [
+          `We received a request to reset the password for your ${storeName} customer account. Use the 6-digit code below to set a new password.`,
+        ],
+        highlightLabel: "Password Reset OTP",
+        highlightValue: "{{OTP}}",
+        rows: [
+          { label: "Account Email", value: normalizedEmail },
+          { label: "Valid For", value: "10 minutes" },
+        ],
+        footerNote:
+          "If you did not request a password reset, you can safely ignore this email.",
+      }),
+    });
+
+    res.json({
+      sent: true,
+      email: normalizedEmail,
+      expiresInSeconds: 600,
+    });
+  })
+);
+
+router.post(
+  "/forgot-password/reset",
+  asyncHandler(async (req, res: Response) => {
+    const { email, otp, newPassword } = req.body as {
+      email?: string;
+      otp?: string;
+      newPassword?: string;
+    };
+
+    const normalizedEmail = email?.trim().toLowerCase() ?? "";
+    const cleanOtp = otp?.trim() ?? "";
+    const nextPassword = newPassword ?? "";
+
+    if (!normalizedEmail || nextPassword.length < 6) {
+      throw new HttpError(
+        400,
+        "Valid email and new password (min 6 characters) are required"
+      );
+    }
+
+    const [rows] = await pool.query<UserRow[]>(
+      "SELECT id, name, email, role, is_active FROM users WHERE email = ?",
+      [normalizedEmail]
+    );
+    const user = rows[0];
+    if (!user || user.role !== "customer") {
+      throw new HttpError(404, "No customer account found with this email");
+    }
+
+    if (user.is_active === 0) {
+      throw new HttpError(403, "Your account has been suspended by admin");
+    }
+
+    const otpId = await verifyStoredOtp(`reset:${normalizedEmail}`, cleanOtp);
+
+    const passwordHash = await bcrypt.hash(nextPassword, 10);
+    await pool.query(
+      "UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?",
+      [passwordHash, user.id]
+    );
+    await pool.query("DELETE FROM email_verifications WHERE id = ?", [otpId]);
+
+    const storeName = await getStoreBrandName();
+    void sendNotificationEmail({
+      to: user.email,
+      subject: `${storeName} — Password Updated`,
+      text: `Hi ${user.name},\n\nYour account password has been updated successfully. If you did not make this change, please contact support immediately.\n`,
+      html: renderEmailTemplate({
+        storeName,
+        badge: "Security Notice",
+        badgeColor: "#16a34a",
+        title: "Your password was updated",
+        greeting: `Hi ${user.name},`,
+        paragraphs: [
+          `Your ${storeName} customer password has been reset successfully. You can now sign in with your new password.`,
+        ],
+        rows: [{ label: "Account Email", value: user.email }],
+      }),
+    });
+
+    res.json({
+      reset: true,
+      message: "Password reset successfully. Please sign in with your new password.",
+    });
   })
 );
 

@@ -1,4 +1,4 @@
-import { ArrowLeft, MailCheck, RotateCcw, Shield, UserCheck } from "lucide-react";
+import { ArrowLeft, KeyRound, MailCheck, RotateCcw, Shield, UserCheck } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   Link,
@@ -30,12 +30,15 @@ export function UserLoginPage({
   const fromPath =
     (location.state as { from?: string } | null)?.from ?? "/";
 
-  const [mode, setMode] = useState<"login" | "register">(initialMode);
+  const [mode, setMode] = useState<"login" | "register" | "forgot">(initialMode);
   const [otpStep, setOtpStep] = useState<"details" | "verify">("details");
+  const [forgotStep, setForgotStep] = useState<"request" | "reset">("request");
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
   const [captchaToken, setCaptchaToken] = useState("");
   const [captchaSvg, setCaptchaSvg] = useState("");
@@ -43,6 +46,7 @@ export function UserLoginPage({
 
   const [otp, setOtp] = useState("");
   const [deliveryHint, setDeliveryHint] = useState<string | null>(null);
+  const [successNote, setSuccessNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(
     searchParams.get("oauthError")
   );
@@ -73,10 +77,13 @@ export function UserLoginPage({
   }, [initialMode]);
 
   useEffect(() => {
-    if (mode === "register" && otpStep === "details") {
+    if (
+      (mode === "register" && otpStep === "details") ||
+      (mode === "forgot" && forgotStep === "request")
+    ) {
       void loadCaptcha();
     }
-  }, [mode, otpStep, loadCaptcha]);
+  }, [mode, otpStep, forgotStep, loadCaptcha]);
 
   if (user) {
     return <Navigate to={user.role === "admin" ? "/admin" : fromPath} replace />;
@@ -146,6 +153,107 @@ export function UserLoginPage({
       setSubmitting(false);
     }
   }
+
+  async function handleSendResetOtp(e: FormEvent): Promise<void> {
+    e.preventDefault();
+    setError(null);
+    setSuccessNote(null);
+    setSubmitting(true);
+
+    try {
+      const res = await api.auth.sendResetOtp({
+        email,
+        captchaToken,
+        captchaAnswer,
+      });
+      setDeliveryHint(
+        `6-digit password reset OTP sent to ${res.email}. Check your inbox (and Spam folder).`
+      );
+      setOtp("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setForgotStep("reset");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send reset OTP");
+      void loadCaptcha();
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleResetPassword(e: FormEvent): Promise<void> {
+    e.preventDefault();
+    setError(null);
+    if (newPassword !== confirmPassword) {
+      setError("New password and confirm password do not match");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await api.auth.resetPassword({
+        email,
+        otp,
+        newPassword,
+      });
+      setPassword("");
+      setOtp("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setForgotStep("request");
+      setMode("login");
+      setSuccessNote(res.message);
+      onSuccess("Password updated! Please sign in with your new password.");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not reset password"
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const captchaSection = (
+    <div className="captcha-box">
+      <div className="captcha-head">
+        <span className="captcha-label">
+          <Shield size={14} />
+          <span>Security CAPTCHA</span>
+        </span>
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={() => void loadCaptcha()}
+          title="Refresh CAPTCHA"
+          aria-label="Refresh CAPTCHA"
+        >
+          <RotateCcw size={15} />
+        </button>
+      </div>
+
+      <div className="captcha-row">
+        {captchaSvg ? (
+          <img
+            className="captcha-svg"
+            src={`data:image/svg+xml;utf8,${encodeURIComponent(captchaSvg)}`}
+            alt="CAPTCHA verification"
+          />
+        ) : (
+          <div className="captcha-placeholder">Loading...</div>
+        )}
+
+        <input
+          type="text"
+          required
+          value={captchaAnswer}
+          onChange={(e) => setCaptchaAnswer(e.target.value.toUpperCase())}
+          placeholder="Enter code"
+          maxLength={8}
+          autoComplete="off"
+        />
+      </div>
+    </div>
+  );
 
   const socialButtonsSection = (
     <>
@@ -232,14 +340,22 @@ export function UserLoginPage({
 
         <div className="auth-page-head">
           <span className="portal-badge portal-user">
-            <UserCheck size={16} />
-            <span>Customer Account</span>
+            {mode === "forgot" ? <KeyRound size={16} /> : <UserCheck size={16} />}
+            <span>{mode === "forgot" ? "Password Recovery" : "Customer Account"}</span>
           </span>
-          <h1>{mode === "login" ? "Customer Sign In" : "Create Account"}</h1>
+          <h1>
+            {mode === "login"
+              ? "Customer Sign In"
+              : mode === "forgot"
+                ? "Reset Password"
+                : "Create Account"}
+          </h1>
           <p className="muted small">
             {mode === "login"
               ? "Sign in to track orders, save your wishlist, and checkout faster."
-              : "Verify your CAPTCHA & email OTP, or sign up directly with Google / Facebook."}
+              : mode === "forgot"
+                ? "Verify your email with a 6-digit OTP to set a new password."
+                : "Verify your CAPTCHA & email OTP, or sign up directly with Google / Facebook."}
           </p>
         </div>
 
@@ -250,6 +366,7 @@ export function UserLoginPage({
             onClick={() => {
               setMode("login");
               setOtpStep("details");
+              setForgotStep("request");
               setError(null);
             }}
           >
@@ -261,7 +378,9 @@ export function UserLoginPage({
             onClick={() => {
               setMode("register");
               setOtpStep("details");
+              setForgotStep("request");
               setError(null);
+              setSuccessNote(null);
             }}
           >
             Create Account
@@ -286,7 +405,21 @@ export function UserLoginPage({
               </label>
 
               <label className="field">
-                <span>Password</span>
+                <div className="field-label-row">
+                  <span>Password</span>
+                  <button
+                    type="button"
+                    className="text-link-btn"
+                    onClick={() => {
+                      setMode("forgot");
+                      setForgotStep("request");
+                      setError(null);
+                      setSuccessNote(null);
+                    }}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
                 <input
                   type="password"
                   required
@@ -297,6 +430,7 @@ export function UserLoginPage({
                 />
               </label>
 
+              {successNote && <div className="alert-success">{successNote}</div>}
               {error && <div className="alert-error">{error}</div>}
 
               <button
@@ -309,6 +443,121 @@ export function UserLoginPage({
             </form>
             {socialButtonsSection}
           </>
+        ) : mode === "forgot" ? (
+          forgotStep === "request" ? (
+            <form
+              className="form-stack"
+              onSubmit={(e) => void handleSendResetOtp(e)}
+            >
+              <label className="field">
+                <span>Registered Email</span>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                />
+              </label>
+
+              {captchaSection}
+
+              {error && <div className="alert-error">{error}</div>}
+
+              <button
+                type="submit"
+                className="btn btn-primary btn-block"
+                disabled={submitting || !captchaToken}
+              >
+                {submitting ? "Sending Reset OTP..." : "Send Password Reset OTP"}
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-outline btn-block btn-sm"
+                disabled={submitting}
+                onClick={() => {
+                  setMode("login");
+                  setError(null);
+                }}
+              >
+                Back to Sign In
+              </button>
+            </form>
+          ) : (
+            <form
+              className="form-stack"
+              onSubmit={(e) => void handleResetPassword(e)}
+            >
+              <div className="otp-notice">
+                <MailCheck size={18} />
+                <span>{deliveryHint}</span>
+              </div>
+
+              <label className="field">
+                <span>6-Digit Reset OTP</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="\d{6}"
+                  maxLength={6}
+                  required
+                  value={otp}
+                  onChange={(e) =>
+                    setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
+                  placeholder="Enter 6-digit OTP"
+                  className="otp-input"
+                />
+              </label>
+
+              <label className="field">
+                <span>New Password</span>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Min 6 characters"
+                />
+              </label>
+
+              <label className="field">
+                <span>Confirm New Password</span>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                />
+              </label>
+
+              {error && <div className="alert-error">{error}</div>}
+
+              <button
+                type="submit"
+                className="btn btn-primary btn-block"
+                disabled={submitting || otp.length !== 6}
+              >
+                {submitting ? "Updating..." : "Reset Password"}
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-outline btn-block btn-sm"
+                disabled={submitting}
+                onClick={() => {
+                  setForgotStep("request");
+                  setError(null);
+                }}
+              >
+                Change Email / Resend OTP
+              </button>
+            </form>
+          )
         ) : !allowRegistration ? (
           <div className="alert-error">
             New customer registrations are currently disabled by the Admin.
@@ -353,47 +602,7 @@ export function UserLoginPage({
                 />
               </label>
 
-              <div className="captcha-box">
-                <div className="captcha-head">
-                  <span className="captcha-label">
-                    <Shield size={14} />
-                    <span>Security CAPTCHA</span>
-                  </span>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    onClick={() => void loadCaptcha()}
-                    title="Refresh CAPTCHA"
-                    aria-label="Refresh CAPTCHA"
-                  >
-                    <RotateCcw size={15} />
-                  </button>
-                </div>
-
-                <div className="captcha-row">
-                  {captchaSvg ? (
-                    <img
-                      className="captcha-svg"
-                      src={`data:image/svg+xml;utf8,${encodeURIComponent(captchaSvg)}`}
-                      alt="CAPTCHA verification"
-                    />
-                  ) : (
-                    <div className="captcha-placeholder">Loading...</div>
-                  )}
-
-                  <input
-                    type="text"
-                    required
-                    value={captchaAnswer}
-                    onChange={(e) =>
-                      setCaptchaAnswer(e.target.value.toUpperCase())
-                    }
-                    placeholder="Enter code"
-                    maxLength={8}
-                    autoComplete="off"
-                  />
-                </div>
-              </div>
+              {captchaSection}
 
               {error && <div className="alert-error">{error}</div>}
 
