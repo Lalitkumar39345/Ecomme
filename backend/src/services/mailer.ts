@@ -3,11 +3,18 @@ import type { RowDataPacket } from "mysql2/promise";
 import { pool } from "../config/db.js";
 import { env } from "../config/env.js";
 
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer | string;
+  contentType?: string;
+}
+
 export interface EmailPayload {
   to: string;
   subject: string;
   text: string;
   html?: string;
+  attachments?: EmailAttachment[];
 }
 
 export interface EmailSendResult {
@@ -210,7 +217,7 @@ export async function isSmtpConfigured(): Promise<boolean> {
 export async function sendNotificationEmail(
   payload: EmailPayload
 ): Promise<EmailSendResult> {
-  const { to, subject, text, html } = payload;
+  const { to, subject, text, html, attachments } = payload;
   const smtp = await resolveSmtpConfig();
 
   const renderedHtml =
@@ -245,6 +252,7 @@ export async function sendNotificationEmail(
         subject,
         text,
         html: renderedHtml,
+        ...(attachments && attachments.length > 0 ? { attachments } : {}),
       });
       status = "sent";
       delivered = true;
