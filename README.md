@@ -6,28 +6,6 @@ Install dependencies in root/workspace packages:
 npm --prefix backend install
 npm --prefix frontend install
 ```
-
-### 2. Configure `backend/.env`
-Make sure MySQL is started in XAMPP, then verify `backend/.env`:
-
-```env
-PORT=5000
-DB_HOST=localhost
-DB_PORT=3306
-DB_USER=root
-DB_PASSWORD=
-DB_NAME=ecomme_db
-JWT_SECRET=fdhgfghdrtghrthgrbthybjhrtdcv567yrth456fgbdtg
-CORS_ORIGIN=http://localhost:5173
-
-# Optional SMTP (can also be configured in Admin Panel -> Settings)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=
-SMTP_PASS=
-SMTP_FROM=Ecomme Store <no-reply@ecomme.local>
-```
-
 ### 3. Initialize the MySQL database (optional)
 `npm run dev:backend` automatically calls `ensureSchemaAndSeed()` on startup, or you can run it manually:
 
@@ -53,30 +31,6 @@ Open **http://localhost:5173** in your browser. Vite proxies `/api` and `/upload
 > If you see **`Request failed (502)`** in the browser, verify that the backend server (`npm run dev:backend`) is running on port `5000`.
 
 ---
-
-## Default Demo Accounts
-
-Created automatically during initial database seeding (`backend/src/config/db.ts`):
-
-| Role | Login URL | Email | Password |
-| :--- | :--- | :--- | :--- |
-| **Admin** | `/admin/login` | `admin@ecomme.local` | `admin123` |
-| **Customer** | `/login` | `customer@ecomme.local` | `customer123` |
-
----
-
-## Email (SMTP) & Social OAuth Configuration
-
-Both **SMTP** (for sending real OTP & order notification emails) and **OAuth** (Google, Facebook, GitHub) can be configured directly from **Admin Panel → Settings** (`/admin`), or via `backend/.env`:
-
-- **Gmail SMTP:** Use your Gmail address as `SMTP_USER` and a **16-character Google App Password** (with 2-Step Verification enabled) as `SMTP_PASS`.
-- **OAuth Redirect URIs:**
-  - Google: `http://localhost:5173/api/auth/oauth/google/callback`
-  - Facebook: `http://localhost:5173/api/auth/oauth/facebook/callback`
-  - GitHub: `http://localhost:5173/api/auth/oauth/github/callback`
-
----
-
 ## Root Workspace Scripts
 
 | Script | Description |
