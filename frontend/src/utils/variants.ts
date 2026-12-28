@@ -380,16 +380,42 @@ function recolorSvg(svgText: string, colorName: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(next)}`;
 }
 
-export function resolveColorTone(colorName: string): ColorTone {
+function matchColorTone(colorName: string): ColorTone | null {
   const key = colorName.trim().toLowerCase();
   if (/(black|obsidian|charcoal|space grey|titanium)/.test(key)) return "black";
   if (/(blue|navy|cobalt|teal)/.test(key)) return "blue";
   if (/(green|olive|sage)/.test(key)) return "green";
   if (/(white|silver|slate|grey|gray)/.test(key)) return "white";
-  if (/(brown|tan|beige|terracotta|coral|burgundy|gold|copper|orange|red)/.test(key)) {
+  if (
+    /(brown|tan|beige|terracotta|coral|burgundy|gold|copper|orange|red)/.test(
+      key
+    )
+  ) {
     return "brown";
   }
-  return "black";
+  return null;
+}
+
+export function resolveColorTone(colorName: string): ColorTone {
+  return matchColorTone(colorName) ?? "black";
+}
+
+export function resolveOrderItemImageUrl(
+  imageUrl?: string | null,
+  selectedVariant?: string | null
+): string | null {
+  const raw = imageUrl?.trim();
+  if (!raw) return null;
+
+  if (selectedVariant) {
+    const colorPart = selectedVariant.split("·")[0]?.trim() ?? "";
+    const matchedTone = matchColorTone(colorPart);
+    if (matchedTone) {
+      const variantUrl = COLOR_PHOTO_MAP[raw]?.[matchedTone];
+      if (variantUrl) return resolveAssetUrl(variantUrl);
+    }
+  }
+  return resolveAssetUrl(raw);
 }
 
 export function useColorizedProductImage(

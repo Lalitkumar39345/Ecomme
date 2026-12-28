@@ -280,6 +280,7 @@ export function SupportChatWidget() {
         <button
           type="button"
           className="support-fab"
+          aria-label="Live Support"
           onClick={() => {
             setOpen(true);
             setUnreadCount(0);

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { Order, OrderStatus } from "../types";
 import { formatDate, formatPrice } from "../utils/format";
+import { resolveOrderItemImageUrl } from "../utils/variants";
 
 const TRACK_STEPS: OrderStatus[] = [
   "pending",
@@ -127,16 +128,47 @@ export function OrdersView() {
               )}
 
               <ul className="order-items">
-                {order.items.map((item) => (
-                  <li key={item.id}>
-                    <span>
-                      {item.product_name}
-                      {item.selected_variant ? ` (${item.selected_variant})` : ""}{" "}
-                      × {item.quantity}
-                    </span>
-                    <span>{formatPrice(item.unit_price * item.quantity)}</span>
-                  </li>
-                ))}
+                {order.items.map((item) => {
+                  const thumbUrl = resolveOrderItemImageUrl(
+                    item.product_image_url,
+                    item.selected_variant
+                  );
+                  return (
+                    <li key={item.id}>
+                      <div className="order-item-info">
+                        {thumbUrl ? (
+                          <img
+                            src={thumbUrl}
+                            alt={item.product_name}
+                            className="order-item-thumb"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div
+                            className="order-item-thumb order-item-thumb-placeholder"
+                            aria-hidden="true"
+                          >
+                            <Package size={16} />
+                          </div>
+                        )}
+                        <div className="order-item-text">
+                          <span className="order-item-name">
+                            {item.product_name}
+                          </span>
+                          <span className="muted small">
+                            {item.selected_variant
+                              ? `${item.selected_variant} · `
+                              : ""}
+                            Qty {item.quantity}
+                          </span>
+                        </div>
+                      </div>
+                      <span className="order-item-price">
+                        {formatPrice(item.unit_price * item.quantity)}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
 
               <div className="order-footer">

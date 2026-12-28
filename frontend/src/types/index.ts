@@ -112,6 +112,7 @@ export interface OrderItem {
   order_id: number;
   product_id: number | null;
   product_name: string;
+  product_image_url?: string | null;
   selected_variant?: string | null;
   unit_price: number;
   quantity: number;

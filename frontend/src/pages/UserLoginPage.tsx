@@ -8,6 +8,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { api, apiUrl } from "../api/client";
+import { PasswordInput } from "../components/PasswordInput";
 import { useAuth } from "../context/AuthContext";
 
 interface UserLoginPageProps {
@@ -406,8 +407,7 @@ export function UserLoginPage({
 
               <label className="field">
                 <span>Password</span>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   minLength={6}
                   value={password}
@@ -514,8 +514,7 @@ export function UserLoginPage({
 
               <label className="field">
                 <span>New Password</span>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   minLength={6}
                   value={newPassword}
@@ -526,8 +525,7 @@ export function UserLoginPage({
 
               <label className="field">
                 <span>Confirm New Password</span>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   minLength={6}
                   value={confirmPassword}
@@ -593,8 +591,7 @@ export function UserLoginPage({
 
               <label className="field">
                 <span>Password</span>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   minLength={6}
                   value={password}

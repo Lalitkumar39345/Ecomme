@@ -1,5 +1,6 @@
 import { KeyRound, Save, User as UserIcon } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import { PasswordInput } from "../components/PasswordInput";
 import { useAuth } from "../context/AuthContext";
 import { formatDate } from "../utils/format";
 
@@ -190,8 +191,7 @@ export function ProfilePage({ onNotify }: ProfilePageProps) {
           {user.hasPassword !== false && (
             <label className="field">
               <span>Current Password</span>
-              <input
-                type="password"
+              <PasswordInput
                 required
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
@@ -202,8 +202,7 @@ export function ProfilePage({ onNotify }: ProfilePageProps) {
 
           <label className="field">
             <span>New Password</span>
-            <input
-              type="password"
+            <PasswordInput
               required
               minLength={6}
               value={newPassword}
@@ -214,8 +213,7 @@ export function ProfilePage({ onNotify }: ProfilePageProps) {
 
           <label className="field">
             <span>Confirm New Password</span>
-            <input
-              type="password"
+            <PasswordInput
               required
               minLength={6}
               value={confirmPassword}

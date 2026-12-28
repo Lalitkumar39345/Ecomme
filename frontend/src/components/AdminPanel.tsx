@@ -23,6 +23,7 @@ import { AdminCouponsTab } from "./AdminCouponsTab";
 import { AdminEmailsTab } from "./AdminEmailsTab";
 import { AdminReviewsTab } from "./AdminReviewsTab";
 import { AdminSupportTab } from "./AdminSupportTab";
+import { PasswordInput } from "./PasswordInput";
 import type {
   AdminOverview,
   AdminSection,
@@ -1718,8 +1719,7 @@ export function AdminPanel({
                   SMTP App Password{" "}
                   {hasSmtpPass ? "(saved — leave blank to keep)" : ""}
                 </span>
-                <input
-                  type="password"
+                <PasswordInput
                   value={smtpPass}
                   onChange={(e) => setSmtpPass(e.target.value)}
                   placeholder={hasSmtpPass ? "••••••••••••" : "16-char App Password"}
@@ -1778,8 +1778,7 @@ export function AdminPanel({
                   Google Client Secret{" "}
                   {hasGoogleSecret ? "(saved)" : ""}
                 </span>
-                <input
-                  type="password"
+                <PasswordInput
                   value={googleClientSecret}
                   onChange={(e) => setGoogleClientSecret(e.target.value)}
                   placeholder={hasGoogleSecret ? "••••••••" : "Client secret"}
@@ -1802,8 +1801,7 @@ export function AdminPanel({
                   Facebook App Secret{" "}
                   {hasFacebookSecret ? "(saved)" : ""}
                 </span>
-                <input
-                  type="password"
+                <PasswordInput
                   value={facebookAppSecret}
                   onChange={(e) => setFacebookAppSecret(e.target.value)}
                   placeholder={hasFacebookSecret ? "••••••••" : "App secret"}
@@ -1826,8 +1824,7 @@ export function AdminPanel({
                   GitHub Client Secret{" "}
                   {hasGithubSecret ? "(saved)" : ""}
                 </span>
-                <input
-                  type="password"
+                <PasswordInput
                   value={githubClientSecret}
                   onChange={(e) => setGithubClientSecret(e.target.value)}
                   placeholder={hasGithubSecret ? "••••••••" : "Client secret"}
